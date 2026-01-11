@@ -1,0 +1,8 @@
+{
+  "name": "2026 星星相印京阪自由行",
+  "description": "專為 2026 兩人旅遊設計，支持行前支出、發票 AI 辨識、地理位置紀錄功能。",
+  "requestFramePermissions": [
+    "camera",
+    "geolocation"
+  ]
+}
