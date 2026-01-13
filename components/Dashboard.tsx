@@ -20,8 +20,36 @@ interface DashboardProps {
 const Dashboard: React.FC<DashboardProps> = ({ data, onSync, isSyncing, lastSyncTime, onUpdateAccessKey }) => {
   const isCloudConnected = !!data.sheetUrl && data.sheetUrl.includes('/exec');
   const [showKey, setShowKey] = useState(false);
+  const [localKey, setLocalKey] = useState(data.accessKey || '');
+  const [isKeyDirty, setIsKeyDirty] = useState(false);
+
+  // 當 data.accessKey 從外部改變時 (例如初始化讀取)，同步更新 localKey
+  React.useEffect(() => {
+    if (!isKeyDirty) {
+      setLocalKey(data.accessKey || '');
+    }
+  }, [data.accessKey, isKeyDirty]);
+
+  const handleKeyChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setLocalKey(e.target.value);
+    setIsKeyDirty(true);
+  };
+
+  const handleKeySubmit = () => {
+    if (onUpdateAccessKey) {
+      onUpdateAccessKey(localKey);
+      setIsKeyDirty(false);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      handleKeySubmit();
+    }
+  };
 
   const cashStatus = useMemo(() => {
+    // ... (unchanged logic) ...
     const dorisCashSpent = data.expenses
       .filter(exp => exp.paidBy === 'Doris' && exp.paymentMethod === 'CASH')
       .reduce((sum, exp) => sum + exp.amountJPY, 0);
@@ -46,7 +74,7 @@ const Dashboard: React.FC<DashboardProps> = ({ data, onSync, isSyncing, lastSync
 
   return (
     <div className="space-y-6">
-      {/* 隱私與部署稽核面板 */}
+      {/* ... (Security Audit Panel - Unchanged) ... */}
       <div className="bg-slate-900 rounded-[2rem] p-6 text-white overflow-hidden relative shadow-2xl">
         <ShieldCheck className="absolute right-[-10px] top-[-10px] text-white/5" size={120} />
         <div className="relative z-10">
@@ -158,20 +186,35 @@ const Dashboard: React.FC<DashboardProps> = ({ data, onSync, isSyncing, lastSync
               {showKey ? <EyeOff size={14} /> : <Eye size={14} />}
             </button>
           </div>
-          <div className="relative">
-            <input 
-              type={showKey ? "text" : "password"}
-              value={data.accessKey || ''}
-              onChange={(e) => onUpdateAccessKey?.(e.target.value)}
-              placeholder="與 Charlie 約定的密語 (例如: kyoto2026)"
-              className="w-full bg-white border border-slate-100 rounded-xl px-4 py-3 text-sm font-mono outline-none focus:ring-2 focus:ring-indigo-100 transition-all shadow-inner"
-            />
-            {!showKey && data.accessKey && <EyeClosed className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-200" size={16} />}
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <input 
+                type={showKey ? "text" : "password"}
+                value={localKey}
+                onChange={handleKeyChange}
+                onKeyDown={handleKeyDown}
+                placeholder="與 Charlie 約定的密語 (例如: kyoto2026)"
+                className="w-full bg-white border border-slate-100 rounded-xl px-4 py-3 text-sm font-mono outline-none focus:ring-2 focus:ring-indigo-100 transition-all shadow-inner"
+              />
+              {!showKey && localKey && <EyeClosed className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-200" size={16} />}
+            </div>
+            <button 
+              onClick={handleKeySubmit}
+              disabled={!isKeyDirty}
+              className={`px-4 py-2 rounded-xl font-bold text-xs transition-all shadow-sm ${isKeyDirty 
+                ? 'bg-indigo-600 text-white hover:bg-indigo-700 active:scale-95' 
+                : 'bg-slate-200 text-slate-400 cursor-not-allowed'}`}
+            >
+              {isKeyDirty ? '儲存' : '已儲存'}
+            </button>
           </div>
+          {isKeyDirty && (
+             <p className="text-[10px] text-amber-600 font-bold px-1">⚠️ 您已修改暗號，請點擊「儲存」以切換帳戶並下載資料。</p>
+          )}
         </div>
       </div>
 
-      {/* 錢包餘額摘要 */}
+      {/* ... (Wallet Status - Unchanged) ... */}
       <div className="bg-slate-800 rounded-[2.5rem] p-8 text-white shadow-xl shadow-slate-200 relative overflow-hidden">
         <WalletIcon className="absolute top-[-10px] right-[-10px] text-white/5" size={120} />
         <h3 className="text-[10px] text-white/40 uppercase font-black tracking-widest mb-8">Wallets Status (JPY)</h3>
