@@ -1,6 +1,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { AppState, ItineraryDay, ItineraryActivity } from '../types';
+import { FIXED_ITINERARY } from '../itineraryData';
 import { 
   MapPin, Train, Plane, Hotel, Utensils, ShoppingBag, Star, 
   PlaneTakeoff, ShoppingCart, Navigation2, ConciergeBell, Compass, Layers, Plus
@@ -8,11 +9,10 @@ import {
 
 interface ItineraryViewProps {
   data: AppState;
-  onAddDay?: () => void;
 }
 
-const ItineraryView: React.FC<ItineraryViewProps> = ({ data, onAddDay }) => {
-  const days = data.itineraryDays || [];
+const ItineraryView: React.FC<ItineraryViewProps> = ({ data }) => {
+  const days = FIXED_ITINERARY;
   const [activeDayIndex, setActiveDayIndex] = useState(0);
   
   // 方案切換狀態 (針對 1/18)
@@ -96,17 +96,6 @@ const ItineraryView: React.FC<ItineraryViewProps> = ({ data, onAddDay }) => {
               </button>
             );
           })}
-          
-          {/* 新增天數按鈕 */}
-          {onAddDay && (
-            <button 
-              onClick={onAddDay}
-              className="shrink-0 w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center border-2 border-dashed border-emerald-200 hover:bg-emerald-100 transition-all ml-2"
-              title="新增旅遊天數"
-            >
-              <Plus size={20} />
-            </button>
-          )}
         </div>
       </div>
 
@@ -148,83 +137,94 @@ const ItineraryView: React.FC<ItineraryViewProps> = ({ data, onAddDay }) => {
         </div>
       )}
 
-      {/* 核心視覺：擬真長方形機票 (1/17) */}
+      {/* 核心視覺：擬真長方形機票 */}
       {flightHighlights.length > 0 && (
         <div className="mb-12 animate-fade-in px-1">
-          {flightHighlights.map((flight) => (
-            <div key={flight.id} className="relative group mb-6">
-              <div className="bg-white rounded-[1.2rem] overflow-hidden shadow-lg border border-slate-100 flex flex-row w-full min-h-[110px] font-serif">
-                {/* 左側資訊區 */}
-                <div className="flex-[2.5] p-5 flex flex-col justify-center relative bg-white">
-                  <div className="absolute top-4 right-5 flex flex-col items-end opacity-40">
-                    <span className="text-slate-800 text-[8px] font-normal tracking-[0.4em] uppercase">
-                      {flight.isStarlux ? 'STARLUX' : 'FLIGHT'}
-                    </span>
-                    <div className="h-[0.5px] w-5 bg-[#8da392] mt-0.5 opacity-50"></div>
-                  </div>
+          {flightHighlights.map((flight) => {
+            const isReturnFlight = currentDay.date === '01/24';
+            const depTime = isReturnFlight ? '14:00' : '09:20';
+            const arrTime = isReturnFlight ? '16:15' : '12:50';
+            const depCode = isReturnFlight ? 'KIX' : 'TPE';
+            const arrCode = isReturnFlight ? 'TPE' : 'KIX';
+            const flightNo = isReturnFlight ? 'JX823' : 'JX822';
+            const depLabel = isReturnFlight ? 'Osaka' : 'Terminal 1';
+            const arrLabel = isReturnFlight ? 'Taipei' : 'Osaka';
 
-                  <div className="grid grid-cols-3 items-center w-full gap-1">
-                    <div className="text-left">
-                      <p className="text-[7px] text-slate-300 font-normal uppercase mb-1 tracking-widest font-sans">TPE</p>
-                      <h3 className="text-xl font-normal text-slate-700 tracking-[0.05em] leading-none">09:20</h3>
-                      <p className="text-[6px] text-slate-400 font-normal uppercase mt-2 font-sans">Terminal 1</p>
-                    </div>
-                    
-                    <div className="flex flex-col items-center px-1">
-                      <div className="w-full border-t border-dashed border-slate-200 relative flex justify-center mb-1.5">
-                        <Plane size={9} className="text-[#8da392] absolute -top-1.5 bg-white px-0.5" />
-                      </div>
-                      <span className="text-[6px] font-normal text-slate-400 uppercase tracking-[0.4em]">JX822</span>
+            return (
+              <div key={flight.id} className="relative group mb-6">
+                <div className="bg-white rounded-[1.2rem] overflow-hidden shadow-lg border border-slate-100 flex flex-row w-full min-h-[110px] font-serif">
+                  {/* 左側資訊區 */}
+                  <div className="flex-[2.5] p-5 flex flex-col justify-center relative bg-white">
+                    <div className="absolute top-4 right-5 flex flex-col items-end opacity-40">
+                      <span className="text-slate-800 text-[8px] font-normal tracking-[0.4em] uppercase">
+                        {flight.isStarlux ? 'STARLUX' : 'FLIGHT'}
+                      </span>
+                      <div className="h-[0.5px] w-5 bg-[#8da392] mt-0.5 opacity-50"></div>
                     </div>
 
-                    <div className="text-right">
-                      <p className="text-[7px] text-slate-300 font-normal uppercase mb-1 tracking-widest font-sans">KIX</p>
-                      <h3 className="text-xl font-normal text-slate-700 tracking-[0.05em] leading-none">12:50</h3>
-                      <p className="text-[6px] text-slate-400 font-normal uppercase mt-2 font-sans">Osaka</p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* 撕票虛線區 */}
-                <div className="relative w-4 flex flex-col items-center justify-center bg-white shrink-0">
-                  <div className="absolute top-[-8px] left-1/2 -translate-x-1/2 w-4 h-4 bg-[#fdfbf7] rounded-full border border-slate-100 shadow-inner"></div>
-                  <div className="absolute bottom-[-8px] left-1/2 -translate-x-1/2 w-4 h-4 bg-[#fdfbf7] rounded-full border border-slate-100 shadow-inner"></div>
-                  <div className="h-full border-l border-dashed border-slate-100"></div>
-                </div>
-
-                {/* 右側存根區 */}
-                <div className="flex-1 bg-slate-50/30 p-4 flex flex-col justify-between border-l border-slate-50">
-                  <div>
-                    <p className="text-[6px] text-slate-300 font-normal uppercase tracking-widest mb-2 font-sans">BOARDING</p>
-                    <div className="space-y-1">
-                      <div className="flex justify-between">
-                        <span className="text-[6px] font-normal text-slate-400 uppercase font-sans">CL</span>
-                        <span className="text-[7px] font-normal text-slate-600">EY</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-[6px] font-normal text-slate-400 uppercase font-sans">GATE</span>
-                        <span className="text-[7px] font-normal text-slate-600">A7</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="pt-2 border-t border-slate-100 font-sans">
-                    <div className="flex justify-between items-end">
+                    <div className="grid grid-cols-3 items-center w-full gap-1">
                       <div className="text-left">
-                        <p className="text-[5px] text-slate-300 font-bold uppercase tracking-tighter">Seat</p>
-                        <p className="text-[8px] font-bold text-slate-800 uppercase">TBD</p>
+                        <p className="text-[7px] text-slate-300 font-normal uppercase mb-1 tracking-widest font-sans">{depCode}</p>
+                        <h3 className="text-xl font-normal text-slate-700 tracking-[0.05em] leading-none">{depTime}</h3>
+                        <p className="text-[6px] text-slate-400 font-normal uppercase mt-2 font-sans">{depLabel}</p>
                       </div>
+                      
+                      <div className="flex flex-col items-center px-1">
+                        <div className="w-full border-t border-dashed border-slate-200 relative flex justify-center mb-1.5">
+                          <Plane size={9} className="text-[#8da392] absolute -top-1.5 bg-white px-0.5" />
+                        </div>
+                        <span className="text-[6px] font-normal text-slate-400 uppercase tracking-[0.4em]">{flightNo}</span>
+                      </div>
+
                       <div className="text-right">
-                        <p className="text-[5px] text-slate-300 font-bold uppercase tracking-tighter">Date</p>
-                        <p className="text-[8px] font-bold text-slate-800 uppercase">01/17</p>
+                        <p className="text-[7px] text-slate-300 font-normal uppercase mb-1 tracking-widest font-sans">{arrCode}</p>
+                        <h3 className="text-xl font-normal text-slate-700 tracking-[0.05em] leading-none">{arrTime}</h3>
+                        <p className="text-[6px] text-slate-400 font-normal uppercase mt-2 font-sans">{arrLabel}</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 撕票虛線區 */}
+                  <div className="relative w-4 flex flex-col items-center justify-center bg-white shrink-0">
+                    <div className="absolute top-[-8px] left-1/2 -translate-x-1/2 w-4 h-4 bg-[#fdfbf7] rounded-full border border-slate-100 shadow-inner"></div>
+                    <div className="absolute bottom-[-8px] left-1/2 -translate-x-1/2 w-4 h-4 bg-[#fdfbf7] rounded-full border border-slate-100 shadow-inner"></div>
+                    <div className="h-full border-l border-dashed border-slate-100"></div>
+                  </div>
+
+                  {/* 右側存根區 */}
+                  <div className="flex-1 bg-slate-50/30 p-4 flex flex-col justify-between border-l border-slate-50">
+                    <div>
+                      <p className="text-[6px] text-slate-300 font-normal uppercase tracking-widest mb-2 font-sans">BOARDING</p>
+                      <div className="space-y-1">
+                        <div className="flex justify-between">
+                          <span className="text-[6px] font-normal text-slate-400 uppercase font-sans">CL</span>
+                          <span className="text-[7px] font-normal text-slate-600">EY</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-[6px] font-normal text-slate-400 uppercase font-sans">GATE</span>
+                          <span className="text-[7px] font-normal text-slate-600">TBD</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-100 font-sans">
+                      <div className="flex justify-between items-end">
+                        <div className="text-left">
+                          <p className="text-[5px] text-slate-300 font-bold uppercase tracking-tighter">Seat</p>
+                          <p className="text-[8px] font-bold text-slate-800 uppercase">TBD</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-[5px] text-slate-300 font-bold uppercase tracking-tighter">Date</p>
+                          <p className="text-[8px] font-bold text-slate-800 uppercase">{currentDay.date}</p>
+                        </div>
                       </div>
                     </div>
                   </div>
                 </div>
+                <div className="absolute inset-x-4 -bottom-1 bg-slate-200/10 h-4 rounded-full -z-10 blur-lg"></div>
               </div>
-              <div className="absolute inset-x-4 -bottom-1 bg-slate-200/10 h-4 rounded-full -z-10 blur-lg"></div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

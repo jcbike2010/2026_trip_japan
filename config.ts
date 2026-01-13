@@ -8,9 +8,9 @@
  */
 export const APP_CONFIG = {
   // 優先讀取環境變數中的網址
-  SHEET_URL: process.env.SHEET_URL || "",
+  SHEET_URL: import.meta.env.VITE_SHEET_URL || "",
   
   // 用於診斷環境變數是否成功載入 (Boolean)
-  HAS_API_KEY: !!process.env.API_KEY,
-  HAS_SHEET_URL: !!process.env.SHEET_URL,
+  HAS_API_KEY: !!import.meta.env.VITE_GEMINI_API_KEY,
+  HAS_SHEET_URL: !!import.meta.env.VITE_SHEET_URL,
 };

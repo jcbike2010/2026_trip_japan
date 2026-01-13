@@ -93,7 +93,7 @@ const ReceiptScanner: React.FC<ReceiptScannerProps> = ({ data, onAddExpense, onC
     else setIsProcessing(true);
     
     try {
-      const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+      const ai = new GoogleGenAI(import.meta.env.VITE_GEMINI_API_KEY || "");
       const base64Data = base64Image.split(',')[1];
 
       const locationContext = currentLocation 

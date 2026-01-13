@@ -11,28 +11,28 @@ const SettlementView: React.FC<SettlementViewProps> = ({ data }) => {
   const [viewUser, setViewUser] = useState<User | 'ALL'>('ALL');
 
   const stats = useMemo(() => {
-    let dorisSharedPaidTWD = 0;
-    let charlieSharedPaidTWD = 0;
-    let dorisTotalResponsibilityTWD = 0;
-    let charlieTotalResponsibilityTWD = 0;
+    let dorisSharedPaidJPY = 0;
+    let charlieSharedPaidJPY = 0;
+    let dorisTotalResponsibilityJPY = 0;
+    let charlieTotalResponsibilityJPY = 0;
 
     data.expenses.forEach(exp => {
       const isShared = exp.splitType === 'SHARED';
       if (isShared) {
-        if (exp.paidBy === 'Doris') dorisSharedPaidTWD += exp.amountTWD;
-        else charlieSharedPaidTWD += exp.amountTWD;
+        if (exp.paidBy === 'Doris') dorisSharedPaidJPY += exp.amountJPY;
+        else charlieSharedPaidJPY += exp.amountJPY;
       }
       if (isShared || exp.splitType === 'INDIVIDUAL_DORIS') {
         const factor = isShared ? 0.5 : 1;
-        dorisTotalResponsibilityTWD += exp.amountTWD * factor;
+        dorisTotalResponsibilityJPY += exp.amountJPY * factor;
       }
       if (isShared || exp.splitType === 'INDIVIDUAL_CHARLIE') {
         const factor = isShared ? 0.5 : 1;
-        charlieTotalResponsibilityTWD += exp.amountTWD * factor;
+        charlieTotalResponsibilityJPY += exp.amountJPY * factor;
       }
     });
 
-    const diff = dorisSharedPaidTWD - charlieSharedPaidTWD;
+    const diff = dorisSharedPaidJPY - charlieSharedPaidJPY;
     const transferAmount = Math.abs(diff) / 2;
     const payer = diff > 0 ? 'Charlie' : 'Doris';
     const receiver = diff > 0 ? 'Doris' : 'Charlie';
@@ -41,8 +41,8 @@ const SettlementView: React.FC<SettlementViewProps> = ({ data }) => {
       transferAmount,
       payer,
       receiver,
-      dorisTotalResponsibilityTWD,
-      charlieTotalResponsibilityTWD,
+      dorisTotalResponsibilityJPY,
+      charlieTotalResponsibilityJPY,
       isSettled: transferAmount < 1
     };
   }, [data]);
@@ -62,7 +62,7 @@ const SettlementView: React.FC<SettlementViewProps> = ({ data }) => {
     <div className="space-y-8 animate-fade-in pb-20">
       <div className="bg-white rounded-[2rem] p-6 shadow-sm border border-slate-50 text-center space-y-3 relative overflow-hidden">
         <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-[#d3b4d3] to-[#a1b1cb]"></div>
-        <div className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em]">Final Settlement</div>
+        <div className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em]">Final Settlement (JPY)</div>
         
         {!stats.isSettled ? (
           <div className="flex flex-col items-center">
@@ -81,9 +81,9 @@ const SettlementView: React.FC<SettlementViewProps> = ({ data }) => {
             
             <div className="space-y-0.5">
               <div className="text-3xl font-mono font-black text-slate-800 tracking-tighter">
-                NT$ {Math.round(stats.transferAmount).toLocaleString()}
+                ¥ {Math.round(stats.transferAmount).toLocaleString()}
               </div>
-              <p className="text-[9px] text-slate-300 font-bold uppercase tracking-widest">總支出結算 (含行前及在地消費)</p>
+              <p className="text-[9px] text-slate-300 font-bold uppercase tracking-widest">總支出結算 (以日幣計算)</p>
             </div>
           </div>
         ) : (
@@ -104,7 +104,7 @@ const SettlementView: React.FC<SettlementViewProps> = ({ data }) => {
           </div>
           <div className="text-center">
             <div className="text-xs font-bold text-slate-700">Doris</div>
-            <div className="text-[10px] text-slate-400 font-mono mt-0.5">應負擔: ${Math.round(stats.dorisTotalResponsibilityTWD).toLocaleString()}</div>
+            <div className="text-[10px] text-slate-400 font-mono mt-0.5">應負擔: ¥{Math.round(stats.dorisTotalResponsibilityJPY).toLocaleString()}</div>
           </div>
         </div>
 
@@ -127,7 +127,7 @@ const SettlementView: React.FC<SettlementViewProps> = ({ data }) => {
           </div>
           <div className="text-center">
             <div className="text-xs font-bold text-slate-700">Charlie</div>
-            <div className="text-[10px] text-slate-400 font-mono mt-0.5">應負擔: ${Math.round(stats.charlieTotalResponsibilityTWD).toLocaleString()}</div>
+            <div className="text-[10px] text-slate-400 font-mono mt-0.5">應負擔: ¥{Math.round(stats.charlieTotalResponsibilityJPY).toLocaleString()}</div>
           </div>
         </div>
       </div>
@@ -161,8 +161,8 @@ const SettlementView: React.FC<SettlementViewProps> = ({ data }) => {
                     </div>
                     <div className="text-[10px] text-slate-300 flex items-center gap-2 mt-1">
                       {exp.isPreTrip ? '行前' : '在地'} · {exp.paymentMethod === 'CARD' ? '刷卡' : '現金'}
-                      {exp.inputCurrency === 'JPY' && (
-                        <span className="font-mono opacity-60">(匯率: {exp.paidBy === 'Doris' ? data.wallet.exchangeRateDoris : data.wallet.exchangeRateCharlie})</span>
+                      {exp.inputCurrency === 'TWD' && (
+                        <span className="font-mono opacity-60">(原始: NT${exp.amountTWD})</span>
                       )}
                     </div>
                   </div>
@@ -170,13 +170,11 @@ const SettlementView: React.FC<SettlementViewProps> = ({ data }) => {
                 
                 <div className="text-right">
                   <div className="text-sm font-mono font-black text-slate-700">
+                    ¥ {Math.round(displayAmountJPY).toLocaleString()}
+                  </div>
+                  <div className="text-[10px] text-slate-300 font-mono mt-0.5">
                     NT$ {Math.round(displayAmountTWD).toLocaleString()}
                   </div>
-                  {exp.inputCurrency === 'JPY' && (
-                    <div className="text-[10px] text-slate-300 font-mono mt-0.5">
-                      ¥ {Math.round(displayAmountJPY).toLocaleString()}
-                    </div>
-                  )}
                 </div>
               </div>
             );

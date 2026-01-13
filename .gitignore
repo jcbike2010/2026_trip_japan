@@ -6,6 +6,8 @@
 .env.test.local
 .env.production.local
 .env*.local
+2026 大阪京都 詳細行程.md
+GAS_CODE.gs
 
 # 依賴套件
 node_modules/
