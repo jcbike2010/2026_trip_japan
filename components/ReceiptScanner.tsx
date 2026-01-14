@@ -1,4 +1,3 @@
-
 import React, { useRef, useState, useCallback, useEffect } from 'react';
 import { GoogleGenAI, Type } from "@google/genai";
 import { AppState, Expense, User, SplitType, PaymentMethod, Currency, LocationData, LineItem } from '../types';
@@ -11,10 +10,9 @@ interface ReceiptScannerProps {
 }
 
 const ReceiptScanner: React.FC<ReceiptScannerProps> = ({ data, onAddExpense, onCancel }) => {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [stream, setStream] = useState<MediaStream | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const [capturedImage, setCapturedImage] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isRechecking, setIsRechecking] = useState(false);
@@ -26,45 +24,28 @@ const ReceiptScanner: React.FC<ReceiptScannerProps> = ({ data, onAddExpense, onC
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('CASH');
   const [isPreTrip, setIsPreTrip] = useState(false);
 
-  const startCamera = async () => {
-    try {
-      const mediaStream = await navigator.mediaDevices.getUserMedia({ 
-        video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
-        audio: false 
-      });
-      setStream(mediaStream);
-      if (videoRef.current) videoRef.current.srcObject = mediaStream;
-      
-      if ("geolocation" in navigator) {
-        navigator.geolocation.getCurrentPosition((pos) => {
-          setCurrentLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-        }, null, { enableHighAccuracy: true });
-      }
-    } catch (err) { console.error('Camera error:', err); }
-  };
-
   useEffect(() => {
-    startCamera();
-    return () => stream?.getTracks().forEach(track => track.stop());
+    if ("geolocation" in navigator) {
+      navigator.geolocation.getCurrentPosition((pos) => {
+        setCurrentLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+      }, null, { enableHighAccuracy: true });
+    }
   }, []);
 
-  const capturePhoto = useCallback(() => {
-    if (videoRef.current && canvasRef.current) {
-      const video = videoRef.current;
-      const canvas = canvasRef.current;
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        const base64 = canvas.toDataURL('image/jpeg', 0.8);
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const base64 = event.target?.result as string;
         setCapturedImage(base64);
         processWithAI(base64);
-      }
+      };
+      reader.readAsDataURL(file);
     }
-  }, [videoRef, canvasRef, currentLocation]);
+  };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleCameraCapture = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
       const reader = new FileReader();
@@ -85,7 +66,6 @@ const ReceiptScanner: React.FC<ReceiptScannerProps> = ({ data, onAddExpense, onC
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    // 在行動裝置上，download 屬性通常會觸發「儲存圖片」或「下載檔案」
   };
 
   const processWithAI = async (base64Image: string, isRecheck: boolean = false) => {
@@ -107,7 +87,7 @@ const ReceiptScanner: React.FC<ReceiptScannerProps> = ({ data, onAddExpense, onC
         : "";
 
       const response = await ai.models.generateContent({
-        model: 'gemini-3-flash-preview',
+        model: 'gemini-2.0-flash',
         contents: {
           parts: [
             { inlineData: { mimeType: 'image/jpeg', data: base64Data } },
@@ -246,6 +226,7 @@ const ReceiptScanner: React.FC<ReceiptScannerProps> = ({ data, onAddExpense, onC
 
   return (
     <div className="fixed inset-0 z-[200] bg-black flex flex-col">
+      {/* 隱藏的檔案上傳輸入框 */}
       <input 
         type="file" 
         ref={fileInputRef} 
@@ -253,56 +234,78 @@ const ReceiptScanner: React.FC<ReceiptScannerProps> = ({ data, onAddExpense, onC
         accept="image/*" 
         className="hidden" 
       />
+      {/* 隱藏的相機拍照輸入框 (加上 capture 屬性) */}
+      <input 
+        type="file" 
+        ref={cameraInputRef} 
+        onChange={handleCameraCapture} 
+        accept="image/*" 
+        capture="environment"
+        className="hidden" 
+      />
       
       {!capturedImage ? (
-        <>
-          <div className="relative flex-1 bg-black">
-            <video ref={videoRef} autoPlay playsInline className="w-full h-full object-cover" />
-            <div className="absolute inset-0 pointer-events-none flex flex-col items-center justify-center">
-              <div className="w-64 h-96 border-2 border-white/50 rounded-3xl border-dashed"></div>
-              <p className="mt-4 text-white/60 text-[10px] font-black tracking-widest bg-black/40 px-6 py-2 rounded-full uppercase">Scanning Receipt & GPS...</p>
-            </div>
+        <div className="flex-1 flex flex-col bg-[#fdfbf7]">
+          {/* Header */}
+          <div className="p-6 pb-2">
+            <button onClick={onCancel} className="flex items-center gap-2 text-slate-500 font-bold mb-4">
+              <X size={20} /> 取消
+            </button>
+            <h2 className="text-2xl font-black text-slate-800">智慧記帳</h2>
+            <p className="text-xs text-slate-400 mt-1">AI 辨識收據與菜單</p>
           </div>
-          <div className="h-32 bg-slate-900 flex items-center justify-around px-8 shrink-0">
-            <button onClick={onCancel} className="text-white/40 font-bold text-xs uppercase tracking-widest">Cancel</button>
-            
-            <div className="flex items-center gap-6">
-              <button 
-                onClick={() => fileInputRef.current?.click()} 
-                className="p-4 bg-white/10 rounded-full text-white/80 active:scale-95 transition-all"
-              >
-                <ImageIcon size={24} />
-              </button>
-              
-              <button onClick={capturePhoto} className="w-20 h-20 bg-white rounded-full p-1 shadow-2xl active:scale-95 transition-all">
-                <div className="w-full h-full border-4 border-slate-900 rounded-full flex items-center justify-center"><Camera size={32} className="text-slate-900" /></div>
-              </button>
 
-              <button onClick={startCamera} className="p-4 bg-white/10 rounded-full text-white/80 active:scale-95 transition-all">
-                <RefreshCw size={24} />
-              </button>
-            </div>
+          <div className="flex-1 flex flex-col items-center justify-center gap-8 p-8">
+            <button 
+              onClick={() => cameraInputRef.current?.click()}
+              className="w-full aspect-[4/3] bg-slate-900 rounded-[2rem] flex flex-col items-center justify-center text-white shadow-2xl shadow-indigo-200 active:scale-95 transition-all group relative overflow-hidden"
+            >
+              <div className="absolute inset-0 bg-gradient-to-br from-indigo-500/20 to-purple-500/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+              <div className="w-20 h-20 rounded-full bg-white/10 flex items-center justify-center mb-4 group-hover:bg-white/20 transition-all">
+                <Camera size={40} />
+              </div>
+              <span className="text-lg font-bold tracking-widest uppercase">拍照辨識</span>
+              <span className="text-[10px] text-white/40 mt-2">Take a Photo</span>
+            </button>
+
+            <button 
+              onClick={() => fileInputRef.current?.click()}
+              className="w-full py-6 bg-white border-2 border-dashed border-slate-200 rounded-[2rem] flex flex-col items-center justify-center text-slate-400 hover:border-indigo-300 hover:text-indigo-500 hover:bg-indigo-50/10 active:scale-95 transition-all"
+            >
+              <ImageIcon size={24} className="mb-2" />
+              <span className="text-xs font-bold">從相簿上傳</span>
+            </button>
           </div>
-        </>
+          
+          <div className="p-6 text-center">
+            <p className="text-[10px] text-slate-300">Powered by Google Gemini 2.0 Flash</p>
+          </div>
+        </div>
       ) : (
         <div className="flex-1 bg-[#fdfbf7] overflow-y-auto p-4 md:p-6 flex flex-col">
-          <div className="relative h-24 rounded-2xl overflow-hidden mb-2 bg-slate-100 border-2 border-white shadow-inner shrink-0 group">
+          <div className="relative h-48 rounded-[2rem] overflow-hidden mb-4 bg-slate-900 shadow-xl shrink-0 group">
             <img src={capturedImage} className="w-full h-full object-contain" />
             {(isProcessing || isRechecking) && (
-               <div className="absolute inset-0 bg-white/80 backdrop-blur-md flex flex-col items-center justify-center">
-                  <Loader2 className="animate-spin text-indigo-600 mb-1" size={20} />
-                  <p className="text-[8px] text-indigo-700 font-black tracking-widest uppercase text-center px-4">
-                    {isRechecking ? 'Focusing on Missing Taxes...' : 'Applying Triple Verification & 5% Discount...'}
+               <div className="absolute inset-0 bg-black/60 backdrop-blur-sm flex flex-col items-center justify-center text-white">
+                  <Loader2 className="animate-spin text-indigo-400 mb-2" size={32} />
+                  <p className="text-xs font-black tracking-widest uppercase text-center px-4 animate-pulse">
+                    {isRechecking ? 'Deep Analyzing...' : 'AI Processing...'}
                   </p>
                </div>
             )}
+            <button 
+              onClick={() => { setCapturedImage(null); setParsedData(null); }} 
+              className="absolute top-4 right-4 w-8 h-8 bg-black/50 text-white rounded-full flex items-center justify-center backdrop-blur-md"
+            >
+              <X size={16} />
+            </button>
           </div>
 
           <button 
             onClick={saveToGallery}
-            className="mb-4 flex items-center justify-center gap-2 py-2 bg-emerald-50 text-emerald-700 rounded-xl text-[10px] font-black tracking-widest uppercase hover:bg-emerald-100 transition-all border border-emerald-200/50"
+            className="mb-6 w-full py-3 bg-white border border-slate-100 text-slate-500 rounded-xl text-[10px] font-bold tracking-widest uppercase hover:bg-slate-50 transition-all flex items-center justify-center gap-2 shadow-sm"
           >
-            <Save size={14} /> 儲存照片到手機相簿
+            <Download size={14} /> 下載原始照片
           </button>
 
           {parsedData && audit && (
@@ -320,65 +323,53 @@ const ReceiptScanner: React.FC<ReceiptScannerProps> = ({ data, onAddExpense, onC
                     <div className="flex flex-col gap-1.5 mt-2">
                       {audit.isValid ? (
                         <span className="flex items-center gap-1 text-[9px] font-black text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full w-fit">
-                          <CheckCircle2 size={10} /> {audit.use95Percent ? '日本 5% 折扣稽核吻合' : '日本發票邏輯稽核吻合'}
+                          <CheckCircle2 size={10} /> {audit.use95Percent ? '日本 5% 折扣稽核吻合' : '金額稽核吻合'}
                         </span>
                       ) : (
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="flex items-center gap-1 text-[9px] font-black text-red-600 bg-red-50 px-2 py-0.5 rounded-full">
-                            <AlertCircle size={10} /> 數學計算不符 (V2:{Math.round(audit.v2Diff)} V3:{Math.round(audit.v3Diff)})
+                            <AlertCircle size={10} /> 差額 (V2:{Math.round(audit.v2Diff)})
                           </span>
                           <button 
                             onClick={() => processWithAI(capturedImage!, true)}
                             disabled={isRechecking}
-                            className="text-[9px] font-black bg-indigo-600 text-white px-3 py-1 rounded-full shadow-sm hover:bg-indigo-700 active:scale-95 transition-all flex items-center gap-1"
+                            className="text-[9px] font-black bg-indigo-50 text-indigo-600 px-3 py-1 rounded-full hover:bg-indigo-100 active:scale-95 transition-all flex items-center gap-1"
                           >
-                            <ShieldAlert size={10} /> 重新稽核稅金
+                            <ShieldAlert size={10} /> 重新分析
                           </button>
                         </div>
                       )}
                     </div>
                   </div>
                   <div className="text-right">
-                    <div className="text-xl font-mono font-black text-slate-800">
+                    <div className="text-2xl font-mono font-black text-slate-800 tracking-tighter">
                       {parsedData.inputCurrency === 'JPY' ? '¥' : '$'}{audit.receiptTotal.toLocaleString()}
                     </div>
                   </div>
                 </div>
 
-                <div className="bg-slate-900 rounded-2xl p-4 text-white/90 shadow-lg relative overflow-hidden">
-                   <Percent className="absolute right-[-10px] bottom-[-10px] text-white/5" size={80} />
-                   <p className="text-[8px] font-black text-white/30 tracking-[0.2em] mb-3 uppercase">Triple Verification Panel</p>
-                   <div className="space-y-2 font-mono text-[10px]">
-                      <div className={`flex justify-between items-center p-2 rounded-xl border ${Math.abs(audit.receiptTotal - audit.receiptTotal) < 1 ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-white/5'}`}>
-                        <div className="flex items-center gap-2">
-                          <div className="w-1.5 h-1.5 rounded-full bg-indigo-400"></div>
-                          <span className="opacity-60">V1: 發票面額 (Face Value)</span>
-                        </div>
-                        <span className="font-black">{audit.receiptTotal.toLocaleString()}</span>
+                {/* Triple Verification Panel */}
+                <div className="bg-slate-50 rounded-2xl p-3 text-slate-500 border border-slate-100">
+                   <div className="flex justify-between items-center mb-2">
+                      <span className="text-[9px] font-bold uppercase tracking-widest opacity-60">Verification</span>
+                      <Percent size={12} className="opacity-30" />
+                   </div>
+                   <div className="space-y-1 font-mono text-[10px]">
+                      <div className="flex justify-between">
+                        <span>明細加總</span>
+                        <span className="font-bold">{Math.round(audit.v2Total).toLocaleString()}</span>
                       </div>
-                      
-                      <div className={`flex justify-between items-center p-2 rounded-xl border ${audit.v2Diff < 2 ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-white/5'}`}>
-                        <div className="flex items-center gap-2">
-                          <div className="w-1.5 h-1.5 rounded-full bg-emerald-400"></div>
-                          <span className="opacity-60">V2: 明細減折扣 (Standard)</span>
-                        </div>
-                        <span className="font-black">{Math.round(audit.v2Total).toLocaleString()}</span>
-                      </div>
-
-                      <div className={`flex justify-between items-center p-2 rounded-xl border ${audit.v3Diff < 2 ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-white/5'}`}>
-                        <div className="flex items-center gap-2">
-                          <div className="w-1.5 h-1.5 rounded-full bg-amber-400"></div>
-                          <span className="opacity-60">V3: 全項 95 折 (5% Off Sum)</span>
-                        </div>
-                        <span className="font-black text-amber-300">{Math.round(audit.v3Total).toLocaleString()}</span>
+                      <div className="flex justify-between text-amber-600/70">
+                        <span>95折試算</span>
+                        <span className="font-bold">{Math.round(audit.v3Total).toLocaleString()}</span>
                       </div>
                    </div>
                 </div>
 
-                {/* 明細折扣分攤預覽 */}
+                {/* 明細列表 */}
                 <div className="space-y-2">
                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
-                      <List size={12}/> Line Items & 5% Discount Split
+                      <List size={12}/> Parsed Items
                    </p>
                    <div className="bg-slate-50 rounded-2xl p-4 space-y-3">
                       {parsedData.items?.map((item, idx) => (
@@ -388,22 +379,22 @@ const ReceiptScanner: React.FC<ReceiptScannerProps> = ({ data, onAddExpense, onC
                               <span className="text-[9px] text-slate-400">Qty: {item.quantity}</span>
                            </div>
                            <div className="text-right">
-                              <div className="text-[9px] text-slate-300 line-through">¥{item.subtotal.toLocaleString()}</div>
-                              <div className="text-sm font-mono font-black text-indigo-600">¥{Math.round(item.subtotal * 0.95).toLocaleString()}</div>
+                              <div className="text-sm font-mono font-black text-slate-700">¥{item.subtotal.toLocaleString()}</div>
                            </div>
                         </div>
                       ))}
                    </div>
                 </div>
 
-                <div className="space-y-4 pt-2 border-t border-slate-100">
+                {/* 控制面板 (付款人/分帳/方式) */}
+                <div className="space-y-4 pt-4 border-t border-slate-100">
                   <div className="flex bg-slate-100 p-1 rounded-2xl relative">
-                    <button onClick={() => setIsPreTrip(false)} className={`flex-1 py-2 rounded-xl text-[10px] font-black tracking-widest z-10 transition-all ${!isPreTrip ? 'text-emerald-700' : 'text-slate-400'}`}>TRAVEL (在地)</button>
-                    <button onClick={() => setIsPreTrip(true)} className={`flex-1 py-2 rounded-xl text-[10px] font-black tracking-widest z-10 transition-all ${isPreTrip ? 'text-indigo-700' : 'text-slate-400'}`}>PRE-TRIP (行前)</button>
+                    <button onClick={() => setIsPreTrip(false)} className={`flex-1 py-2 rounded-xl text-[10px] font-black tracking-widest z-10 transition-all ${!isPreTrip ? 'text-emerald-700' : 'text-slate-400'}`}>TRAVEL</button>
+                    <button onClick={() => setIsPreTrip(true)} className={`flex-1 py-2 rounded-xl text-[10px] font-black tracking-widest z-10 transition-all ${isPreTrip ? 'text-indigo-700' : 'text-slate-400'}`}>PRE-TRIP</button>
                     <div className={`absolute top-1 bottom-1 w-[calc(50%-4px)] bg-white rounded-xl shadow-sm transition-all duration-300 ${isPreTrip ? 'left-[calc(50%+2px)]' : 'left-1'}`}></div>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-4">
+                  <div className="grid grid-cols-1 gap-3">
                     <div className="flex bg-slate-100 p-1 rounded-2xl">
                       {['Doris', 'Charlie'].map(u => (
                         <button key={u} onClick={() => setPaidBy(u as User)} className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all ${paidBy === u ? 'bg-white shadow-sm text-slate-800' : 'text-slate-400'}`}>{u}</button>
@@ -411,13 +402,13 @@ const ReceiptScanner: React.FC<ReceiptScannerProps> = ({ data, onAddExpense, onC
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div className="flex bg-slate-100 p-1 rounded-2xl">
-                        <button onClick={() => setSplitType('SHARED')} className={`flex-1 py-2 rounded-xl text-[10px] font-bold transition-all ${splitType === 'SHARED' ? 'bg-white shadow-sm text-slate-800' : 'text-slate-400'}`}>👫 平分</button>
-                        <button onClick={() => setSplitType(paidBy === 'Doris' ? 'INDIVIDUAL_DORIS' : 'INDIVIDUAL_CHARLIE')} className={`flex-1 py-2 rounded-xl text-[10px] font-bold transition-all ${splitType !== 'SHARED' ? 'bg-white shadow-sm text-slate-800' : 'text-slate-400'}`}>👤 個人</button>
+                        <button onClick={() => setSplitType('SHARED')} className={`flex-1 py-2 rounded-xl text-[10px] font-bold transition-all ${splitType === 'SHARED' ? 'bg-white shadow-sm text-slate-800' : 'text-slate-400'}`}>平分</button>
+                        <button onClick={() => setSplitType(paidBy === 'Doris' ? 'INDIVIDUAL_DORIS' : 'INDIVIDUAL_CHARLIE')} className={`flex-1 py-2 rounded-xl text-[10px] font-bold transition-all ${splitType !== 'SHARED' ? 'bg-white shadow-sm text-slate-800' : 'text-slate-400'}`}>個人</button>
                       </div>
                       <div className="flex bg-slate-100 p-1 rounded-2xl">
                         {['CASH', 'CARD', 'SUICA'].map(m => (
                           <button key={m} onClick={() => setPaymentMethod(m as PaymentMethod)} className={`flex-1 py-2 rounded-xl text-[10px] font-bold transition-all ${paymentMethod === m ? 'bg-white shadow-sm text-slate-800' : 'text-slate-400'}`}>
-                            {m === 'CASH' ? '💰' : m === 'CARD' ? '💳' : '🐧'}
+                            {m === 'CASH' ? '現金' : m === 'CARD' ? '刷卡' : 'Suica'}
                           </button>
                         ))}
                       </div>
@@ -426,10 +417,10 @@ const ReceiptScanner: React.FC<ReceiptScannerProps> = ({ data, onAddExpense, onC
                 </div>
               </div>
 
-              <div className="flex gap-3 pt-2 shrink-0">
-                <button onClick={() => { setCapturedImage(null); setParsedData(null); startCamera(); }} className="flex-1 py-4 bg-slate-200 text-slate-500 font-black rounded-2xl text-[10px] tracking-widest uppercase">Retake</button>
-                <button onClick={handleConfirm} className="flex-[2] py-4 bg-slate-800 text-white font-black rounded-2xl shadow-xl shadow-slate-200 flex items-center justify-center gap-2 text-[10px] tracking-widest uppercase">
-                  <Check size={16} /> Confirm Import
+              <div className="flex gap-3 pt-2 pb-10 shrink-0">
+                <button onClick={() => { setCapturedImage(null); setParsedData(null); }} className="flex-1 py-4 bg-slate-200 text-slate-500 font-black rounded-2xl text-[10px] tracking-widest uppercase">重拍</button>
+                <button onClick={handleConfirm} className="flex-[2] py-4 bg-slate-800 text-white font-black rounded-2xl shadow-xl shadow-slate-200 flex items-center justify-center gap-2 text-[10px] tracking-widest uppercase hover:bg-slate-700 active:scale-95 transition-all">
+                  <Check size={16} /> 確認匯入記帳
                 </button>
               </div>
             </div>
@@ -440,5 +431,3 @@ const ReceiptScanner: React.FC<ReceiptScannerProps> = ({ data, onAddExpense, onC
     </div>
   );
 };
-
-export default ReceiptScanner;
