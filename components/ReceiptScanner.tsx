@@ -293,20 +293,27 @@ const ReceiptScanner: React.FC<ReceiptScannerProps> = ({ data, onAddExpense, onC
                   </p>
                </div>
             )}
-            <button 
-              onClick={() => { setCapturedImage(null); setParsedData(null); }} 
-              className="absolute top-4 right-4 w-8 h-8 bg-black/50 text-white rounded-full flex items-center justify-center backdrop-blur-md"
-            >
-              <X size={16} />
-            </button>
+            
+            {/* 照片上的功能按鈕 */}
+            <div className="absolute top-4 right-4 flex gap-2">
+              <button 
+                onClick={saveToGallery}
+                title="儲存照片"
+                className="w-10 h-10 bg-white/20 hover:bg-white/40 text-white rounded-full flex items-center justify-center backdrop-blur-md transition-all"
+              >
+                <Download size={18} />
+              </button>
+              <button 
+                onClick={() => { setCapturedImage(null); setParsedData(null); }} 
+                title="取消並重拍"
+                className="w-10 h-10 bg-black/50 text-white rounded-full flex items-center justify-center backdrop-blur-md"
+              >
+                <X size={18} />
+              </button>
+            </div>
           </div>
 
-          <button 
-            onClick={saveToGallery}
-            className="mb-6 w-full py-3 bg-white border border-slate-100 text-slate-500 rounded-xl text-[10px] font-bold tracking-widest uppercase hover:bg-slate-50 transition-all flex items-center justify-center gap-2 shadow-sm"
-          >
-            <Download size={14} /> 下載原始照片
-          </button>
+          {/* 移除原本大大的下載按鈕 */}
 
           {parsedData && audit && (
             <div className="flex-1 space-y-4 animate-fade-in flex flex-col pb-20">
