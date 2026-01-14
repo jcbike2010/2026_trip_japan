@@ -431,3 +431,5 @@ const ReceiptScanner: React.FC<ReceiptScannerProps> = ({ data, onAddExpense, onC
     </div>
   );
 };
+
+export default ReceiptScanner;
