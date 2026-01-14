@@ -18,6 +18,7 @@ const ReceiptScanner: React.FC<ReceiptScannerProps> = ({ data, onAddExpense, onC
   const [isRechecking, setIsRechecking] = useState(false);
   const [currentLocation, setCurrentLocation] = useState<{lat: number, lng: number} | null>(null);
   const [parsedData, setParsedData] = useState<Partial<Expense> & { address?: string, isJapan?: boolean } | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   
   const [paidBy, setPaidBy] = useState<User>('Doris');
   const [splitType, setSplitType] = useState<SplitType>('SHARED');
@@ -71,9 +72,12 @@ const ReceiptScanner: React.FC<ReceiptScannerProps> = ({ data, onAddExpense, onC
   const processWithAI = async (base64Image: string, isRecheck: boolean = false) => {
     if (isRecheck) setIsRechecking(true);
     else setIsProcessing(true);
+    setErrorMsg(null);
     
     try {
-      const ai = new GoogleGenAI(import.meta.env.VITE_GEMINI_API_KEY || "");
+      // ✅ Correct SDK Initialization
+      const ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_GEMINI_API_KEY || "" });
+      
       const base64Data = base64Image.split(',')[1];
 
       const locationContext = currentLocation 
@@ -87,7 +91,7 @@ const ReceiptScanner: React.FC<ReceiptScannerProps> = ({ data, onAddExpense, onC
         : "";
 
       const response = await ai.models.generateContent({
-        model: 'gemini-2.0-flash',
+        model: 'gemini-3-flash-preview', // Using Gemini 3 Flash Preview
         contents: {
           parts: [
             { inlineData: { mimeType: 'image/jpeg', data: base64Data } },
@@ -159,7 +163,10 @@ const ReceiptScanner: React.FC<ReceiptScannerProps> = ({ data, onAddExpense, onC
 
       setIsPreTrip(!result.isJapan);
       setPaymentMethod(currency === 'JPY' ? 'CASH' : 'CARD');
-    } catch (err) { console.error('AI Processing Error:', err); }
+    } catch (err: any) { 
+      console.error('AI Processing Error:', err); 
+      setErrorMsg(err.message || "辨識失敗，請檢查 API Key 或網路連線。");
+    }
     finally { 
       setIsProcessing(false);
       setIsRechecking(false);
@@ -278,7 +285,7 @@ const ReceiptScanner: React.FC<ReceiptScannerProps> = ({ data, onAddExpense, onC
           </div>
           
           <div className="p-6 text-center">
-            <p className="text-[10px] text-slate-300">Powered by Google Gemini 2.0 Flash</p>
+            <p className="text-[10px] text-slate-300">Powered by Google Gemini 3 Flash Preview</p>
           </div>
         </div>
       ) : (
@@ -304,7 +311,7 @@ const ReceiptScanner: React.FC<ReceiptScannerProps> = ({ data, onAddExpense, onC
                 <Download size={18} />
               </button>
               <button 
-                onClick={() => { setCapturedImage(null); setParsedData(null); }} 
+                onClick={() => { setCapturedImage(null); setParsedData(null); setErrorMsg(null); }} 
                 title="取消並重拍"
                 className="w-10 h-10 bg-black/50 text-white rounded-full flex items-center justify-center backdrop-blur-md"
               >
@@ -313,7 +320,12 @@ const ReceiptScanner: React.FC<ReceiptScannerProps> = ({ data, onAddExpense, onC
             </div>
           </div>
 
-          {/* 移除原本大大的下載按鈕 */}
+          {errorMsg && (
+            <div className="bg-red-50 border border-red-100 p-4 rounded-2xl mb-4 text-red-600 text-xs font-bold flex items-center gap-2">
+              <AlertCircle size={16} />
+              <span>{errorMsg}</span>
+            </div>
+          )}
 
           {parsedData && audit && (
             <div className="flex-1 space-y-4 animate-fade-in flex flex-col pb-20">
@@ -425,7 +437,7 @@ const ReceiptScanner: React.FC<ReceiptScannerProps> = ({ data, onAddExpense, onC
               </div>
 
               <div className="flex gap-3 pt-2 pb-10 shrink-0">
-                <button onClick={() => { setCapturedImage(null); setParsedData(null); }} className="flex-1 py-4 bg-slate-200 text-slate-500 font-black rounded-2xl text-[10px] tracking-widest uppercase">重拍</button>
+                <button onClick={() => { setCapturedImage(null); setParsedData(null); setErrorMsg(null); }} className="flex-1 py-4 bg-slate-200 text-slate-500 font-black rounded-2xl text-[10px] tracking-widest uppercase">重拍</button>
                 <button onClick={handleConfirm} className="flex-[2] py-4 bg-slate-800 text-white font-black rounded-2xl shadow-xl shadow-slate-200 flex items-center justify-center gap-2 text-[10px] tracking-widest uppercase hover:bg-slate-700 active:scale-95 transition-all">
                   <Check size={16} /> 確認匯入記帳
                 </button>
