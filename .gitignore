@@ -1,0 +1,32 @@
+
+# 敏感資料與環境變數 (絕對不能上傳)
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+.env*.local
+2026 大阪京都 詳細行程.md
+GAS_CODE.gs
+
+# 依賴套件
+node_modules/
+jspm_packages/
+
+# 編譯產物
+dist/
+build/
+.next/
+out/
+
+# 系統檔案
+.DS_Store
+Thumbs.db
+*.log
+.eslintcache
+
+# 編輯器設定
+.vscode/
+.idea/
+*.swp
+*.swo
