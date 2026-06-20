@@ -20,10 +20,23 @@ const ReceiptScanner: React.FC<ReceiptScannerProps> = ({ data, onAddExpense, onC
   const [parsedData, setParsedData] = useState<Partial<Expense> & { address?: string, isJapan?: boolean } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   
-  const [paidBy, setPaidBy] = useState<User>('Doris');
+  const defaultUser = data.users && data.users.length > 0 ? data.users[0] : 'Doris';
+  const [paidBy, setPaidBy] = useState<User>(defaultUser);
   const [splitType, setSplitType] = useState<SplitType>('SHARED');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('CASH');
   const [isPreTrip, setIsPreTrip] = useState(false);
+
+  useEffect(() => {
+    if (data.users && data.users.length > 0 && !data.users.includes(paidBy)) {
+      setPaidBy(data.users[0]);
+    }
+  }, [data.users, paidBy]);
+
+  useEffect(() => {
+    if (splitType !== 'SHARED') {
+      setSplitType('INDIVIDUAL_' + paidBy);
+    }
+  }, [paidBy, splitType]);
 
   useEffect(() => {
     if ("geolocation" in navigator) {
@@ -76,7 +89,7 @@ const ReceiptScanner: React.FC<ReceiptScannerProps> = ({ data, onAddExpense, onC
     
     try {
       // ✅ Correct SDK Initialization
-      const ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_GEMINI_API_KEY || "" });
+      const ai = new GoogleGenAI({ apiKey: (import.meta as any).env.VITE_GEMINI_API_KEY || "" });
       
       const base64Data = base64Image.split(',')[1];
 
@@ -414,15 +427,15 @@ const ReceiptScanner: React.FC<ReceiptScannerProps> = ({ data, onAddExpense, onC
                   </div>
 
                   <div className="grid grid-cols-1 gap-3">
-                    <div className="flex bg-slate-100 p-1 rounded-2xl">
-                      {['Doris', 'Charlie'].map(u => (
-                        <button key={u} onClick={() => setPaidBy(u as User)} className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all ${paidBy === u ? 'bg-white shadow-sm text-slate-800' : 'text-slate-400'}`}>{u}</button>
+                    <div className="flex flex-wrap bg-slate-100 p-1 rounded-2xl gap-1">
+                      {(data.users || []).map(u => (
+                        <button key={u} onClick={() => setPaidBy(u)} className={`flex-1 min-w-[60px] py-2 rounded-xl text-xs font-bold transition-all ${paidBy === u ? 'bg-white shadow-sm text-slate-800' : 'text-slate-400'}`}>{u}</button>
                       ))}
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div className="flex bg-slate-100 p-1 rounded-2xl">
                         <button onClick={() => setSplitType('SHARED')} className={`flex-1 py-2 rounded-xl text-[10px] font-bold transition-all ${splitType === 'SHARED' ? 'bg-white shadow-sm text-slate-800' : 'text-slate-400'}`}>平分</button>
-                        <button onClick={() => setSplitType(paidBy === 'Doris' ? 'INDIVIDUAL_DORIS' : 'INDIVIDUAL_CHARLIE')} className={`flex-1 py-2 rounded-xl text-[10px] font-bold transition-all ${splitType !== 'SHARED' ? 'bg-white shadow-sm text-slate-800' : 'text-slate-400'}`}>個人</button>
+                        <button onClick={() => setSplitType('INDIVIDUAL_' + paidBy)} className={`flex-1 py-2 rounded-xl text-[10px] font-bold transition-all ${splitType !== 'SHARED' ? 'bg-white shadow-sm text-slate-800' : 'text-slate-400'}`}>個人</button>
                       </div>
                       <div className="flex bg-slate-100 p-1 rounded-2xl">
                         {['CASH', 'CARD', 'SUICA'].map(m => (

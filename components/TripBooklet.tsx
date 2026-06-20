@@ -1,21 +1,26 @@
-
 import React, { useState } from 'react';
 import { AppState, ItineraryActivity } from '../types';
-import { Printer, Book, Heart, Coins, Star, Info, MapPin, Train, PlaneTakeoff, Hotel, Utensils, ShoppingBag, Compass, Navigation2, ShoppingCart, Loader2 } from 'lucide-react';
+import { Printer, Book, Heart, Coins, Star, Info, Train, PlaneTakeoff, Hotel, Utensils, ShoppingBag, Compass, Loader2 } from 'lucide-react';
 
 interface TripBookletProps {
   data: AppState;
 }
+
+const SOLID_COLORS = [
+  'bg-[#d3b4d3]',
+  'bg-[#a1b1cb]',
+  'bg-[#ccdacc]',
+  'bg-[#f4d8cd]',
+  'bg-[#ebd3be]',
+];
 
 const TripBooklet: React.FC<TripBookletProps> = ({ data }) => {
   const [isPreparing, setIsPreparing] = useState(false);
 
   const handlePrint = () => {
     setIsPreparing(true);
-    // 先捲動至頂部
     window.scrollTo(0, 0);
     
-    // 延遲一段時間讓瀏覽器渲染引擎穩定
     setTimeout(() => {
       setIsPreparing(false);
       window.print();
@@ -48,7 +53,7 @@ const TripBooklet: React.FC<TripBookletProps> = ({ data }) => {
               <Book size={24} />
             </div>
             <div>
-              <h3 className="text-sm font-black text-amber-900">星星相印故事書</h3>
+              <h3 className="text-sm font-black text-amber-900">富士山記帳故事書</h3>
               <p className="text-[10px] text-amber-700 font-bold uppercase tracking-tight opacity-70">PDF Export Mode</p>
             </div>
           </div>
@@ -84,19 +89,22 @@ const TripBooklet: React.FC<TripBookletProps> = ({ data }) => {
           <div className="space-y-6 w-full max-w-2xl mx-auto px-4">
             <div className="text-[12px] font-black tracking-[0.5em] text-slate-400 uppercase">A Journey to Remember</div>
             <h1 className="text-4xl md:text-6xl font-serif font-light text-slate-800 tracking-tight leading-tight">
-              2026 星星相印<br/>
-              <span className="italic font-normal text-2xl md:text-4xl block mt-2 underline decoration-[#ccdacc] decoration-4 underline-offset-8">京阪自由行</span>
+              2026 富士山<br/>
+              <span className="italic font-normal text-2xl md:text-4xl block mt-2 underline decoration-[#ccdacc] decoration-4 underline-offset-8">旅行記帳手冊</span>
             </h1>
             <div className="w-24 h-px bg-[#8da392] mx-auto opacity-30 my-10"></div>
-            <div className="flex items-center justify-center gap-10 text-slate-500">
-               <div className="flex flex-col items-center">
-                 <div className="w-16 h-16 rounded-full bg-[#d3b4d3] text-white flex items-center justify-center font-black mb-3 shadow-xl border-4 border-white">D</div>
-                 <span className="text-[11px] font-black tracking-[0.2em]">DORIS</span>
-               </div>
-               <div className="flex flex-col items-center">
-                 <div className="w-16 h-16 rounded-full bg-[#a1b1cb] text-white flex items-center justify-center font-black mb-3 shadow-xl border-4 border-white">C</div>
-                 <span className="text-[11px] font-black tracking-[0.2em]">CHARLIE</span>
-               </div>
+            <div className="flex flex-wrap items-center justify-center gap-10 text-slate-500">
+               {(data.users || []).map((u, idx) => {
+                 const color = SOLID_COLORS[idx % SOLID_COLORS.length];
+                 return (
+                   <div key={u} className="flex flex-col items-center">
+                     <div className={`w-16 h-16 rounded-full ${color} text-white flex items-center justify-center font-black mb-3 shadow-xl border-4 border-white text-xl`}>
+                       {u[0]?.toUpperCase()}
+                     </div>
+                     <span className="text-[11px] font-black tracking-[0.2em] uppercase">{u}</span>
+                   </div>
+                 );
+               })}
             </div>
           </div>
         </section>
@@ -113,14 +121,16 @@ const TripBooklet: React.FC<TripBookletProps> = ({ data }) => {
               <div>
                 <h4 className="text-[11px] font-black text-[#8da392] uppercase tracking-widest mb-4">匯率基準紀錄</h4>
                 <div className="space-y-4 border-l-2 border-slate-50 pl-8">
-                  <div className="flex justify-between text-xs">
-                    <span className="text-slate-400 font-bold">Doris 匯率</span>
-                    <span className="font-mono font-black text-slate-800">{data.wallet.exchangeRateDoris}</span>
-                  </div>
-                  <div className="flex justify-between text-xs">
-                    <span className="text-slate-400 font-bold">Charlie 匯率</span>
-                    <span className="font-mono font-black text-slate-800">{data.wallet.exchangeRateCharlie}</span>
-                  </div>
+                  {(data.users || []).map(u => {
+                    const uw = data.wallet?.userWallets?.[u];
+                    const rate = uw?.exchangeRate ?? 0.215;
+                    return (
+                      <div key={u} className="flex justify-between text-xs">
+                        <span className="text-slate-400 font-bold">{u} 匯率</span>
+                        <span className="font-mono font-black text-slate-800">{rate}</span>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -160,25 +170,29 @@ const TripBooklet: React.FC<TripBookletProps> = ({ data }) => {
           </div>
 
           <div className="space-y-4">
-            {[...data.expenses].sort((a,b) => a.id.localeCompare(b.id)).map((exp) => (
-              <div key={exp.id} className="bg-white p-6 rounded-[2rem] border border-slate-100 flex flex-row items-center justify-between gap-4 shadow-sm break-inside-avoid">
-                <div className="flex items-center gap-6">
-                   <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-white font-black shrink-0 ${exp.paidBy === 'Doris' ? 'bg-[#d3b4d3]' : 'bg-[#a1b1cb]'}`}>
-                     {exp.paidBy[0]}
-                   </div>
-                   <div>
-                      <div className="text-sm font-black text-slate-800">{exp.description}</div>
-                      <div className="text-[9px] text-slate-400 font-bold uppercase tracking-wider mt-1">
-                        {exp.date} · {exp.paymentMethod}
-                      </div>
-                   </div>
+            {[...data.expenses].sort((a,b) => a.id.localeCompare(b.id)).map((exp) => {
+              const userIdx = (data.users || []).indexOf(exp.paidBy);
+              const avatarColor = SOLID_COLORS[userIdx !== -1 ? userIdx % SOLID_COLORS.length : 0];
+              return (
+                <div key={exp.id} className="bg-white p-6 rounded-[2rem] border border-slate-100 flex flex-row items-center justify-between gap-4 shadow-sm break-inside-avoid">
+                  <div className="flex items-center gap-6">
+                     <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-white font-black shrink-0 ${avatarColor}`}>
+                       {exp.paidBy[0]?.toUpperCase()}
+                     </div>
+                     <div>
+                        <div className="text-sm font-black text-slate-800">{exp.description}</div>
+                        <div className="text-[9px] text-slate-400 font-bold uppercase tracking-wider mt-1">
+                          {exp.date} · {exp.paymentMethod} · {exp.splitType === 'SHARED' ? '平分' : `個人 (${exp.paidBy})`}
+                        </div>
+                     </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-sm font-mono font-black text-slate-800">NT$ {exp.amountTWD.toLocaleString()}</div>
+                    <div className="text-[10px] text-slate-400 font-mono">¥ {exp.amountJPY.toLocaleString()}</div>
+                  </div>
                 </div>
-                <div className="text-right">
-                  <div className="text-sm font-mono font-black text-slate-800">NT$ {exp.amountTWD.toLocaleString()}</div>
-                  <div className="text-[10px] text-slate-400 font-mono">¥ {exp.amountJPY.toLocaleString()}</div>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
 
@@ -219,7 +233,7 @@ const TripBooklet: React.FC<TripBookletProps> = ({ data }) => {
                                <li key={sIdx} className="text-xs text-slate-500 flex items-start gap-2">
                                  <div className="w-1 h-1 rounded-full bg-slate-200 mt-1.5 shrink-0"></div>
                                  <span>{sub.text}</span>
-                               </li>
+                                </li>
                              ))}
                            </ul>
                          )}
@@ -241,7 +255,7 @@ const TripBooklet: React.FC<TripBookletProps> = ({ data }) => {
                 "Travel is the only thing you buy that makes you richer."
               </p>
               <div className="pt-10 opacity-30 text-[9px] uppercase tracking-widest">
-                2026 Kyoto Memories
+                2026 Fuji Memories
               </div>
            </div>
         </section>
@@ -253,24 +267,20 @@ const TripBooklet: React.FC<TripBookletProps> = ({ data }) => {
             margin: 0; 
             size: auto; 
           }
-          /* 強制顯示背景色與圖示 */
           * {
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
             color-adjust: exact !important;
           }
-          /* 重要：解除所有外層容器的佈局限制，改為傳統 block 模式以修復 PDF 生成 */
           html, body {
             height: auto !important;
             min-height: 100% !important;
             overflow: visible !important;
             background: white !important;
           }
-          /* 隱藏無關元素 */
           nav, .print-hidden, button, .no-scrollbar {
             display: none !important;
           }
-          /* 強制讓主內容撐開，不要讓 Flexbox 限制高度 */
           #root, main, .min-h-screen, div[class*="flex-1"] {
             display: block !important;
             height: auto !important;

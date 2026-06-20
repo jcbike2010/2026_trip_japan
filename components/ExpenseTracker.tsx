@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { AppState, Expense, SplitType, User, PaymentMethod, Currency } from '../types';
 import { Plus, Trash2, Repeat, AlertTriangle, User as UserIcon, CreditCard, Users, Calculator, PenLine, CheckCircle2, AlertCircle } from 'lucide-react';
@@ -9,12 +8,22 @@ interface ExpenseTrackerProps {
   onRemoveExpense: (id: string) => void;
 }
 
+const SOLID_COLORS = [
+  'bg-[#d3b4d3]',
+  'bg-[#a1b1cb]',
+  'bg-[#ccdacc]',
+  'bg-[#f4d8cd]',
+  'bg-[#ebd3be]',
+];
+
 const ExpenseTracker: React.FC<ExpenseTrackerProps> = ({ data, onAddExpense, onRemoveExpense }) => {
+  const defaultUser = data.users && data.users.length > 0 ? data.users[0] : 'Doris';
+  
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
   const [inputCurrency, setInputCurrency] = useState<Currency>('JPY');
   const [isPreTrip, setIsPreTrip] = useState(false);
-  const [paidBy, setPaidBy] = useState<User>('Doris');
+  const [paidBy, setPaidBy] = useState<User>(defaultUser);
   const [splitType, setSplitType] = useState<SplitType>('SHARED');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('CASH');
   const [date] = useState(new Date().toISOString().split('T')[0]);
@@ -22,6 +31,20 @@ const ExpenseTracker: React.FC<ExpenseTrackerProps> = ({ data, onAddExpense, onR
   const [itemToDelete, setItemToDelete] = useState<Expense | null>(null);
   const [expandedItems, setExpandedItems] = useState<Set<string>>(new Set());
   const [convertedAmount, setConvertedAmount] = useState<{twd: number, jpy: number}>({ twd: 0, jpy: 0 });
+
+  // Ensure paidBy is valid when dynamic users change
+  useEffect(() => {
+    if (data.users && data.users.length > 0 && !data.users.includes(paidBy)) {
+      setPaidBy(data.users[0]);
+    }
+  }, [data.users, paidBy]);
+
+  // Keep individual split type in sync with paidBy
+  useEffect(() => {
+    if (splitType !== 'SHARED') {
+      setSplitType('INDIVIDUAL_' + paidBy);
+    }
+  }, [paidBy, splitType]);
 
   useEffect(() => {
     if (isPreTrip) {
@@ -39,10 +62,13 @@ const ExpenseTracker: React.FC<ExpenseTrackerProps> = ({ data, onAddExpense, onR
       setConvertedAmount({ twd: 0, jpy: 0 });
       return;
     }
-    let rate = data.wallet?.exchangeRateCard || 0.22;
+    
+    let rate = data.wallet?.exchangeRateCard || 0.221;
     if (paymentMethod === 'CASH' || paymentMethod === 'SUICA') {
-      rate = paidBy === 'Doris' ? (data.wallet?.exchangeRateDoris || 0.21) : (data.wallet?.exchangeRateCharlie || 0.21);
+      const uw = data.wallet?.userWallets?.[paidBy];
+      rate = uw?.exchangeRate || 0.215;
     }
+    
     if (inputCurrency === 'JPY') setConvertedAmount({ jpy: val, twd: Math.round(val * rate) });
     else setConvertedAmount({ twd: val, jpy: Math.round(val / rate) });
   }, [amount, inputCurrency, paidBy, paymentMethod, data.wallet]);
@@ -121,26 +147,26 @@ const ExpenseTracker: React.FC<ExpenseTrackerProps> = ({ data, onAddExpense, onR
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="space-y-2">
-              <label className="text-[10px] text-slate-400 font-bold uppercase tracking-widest ml-1 flex items-center gap-1"><UserIcon size={10}/> Paid By</label>
-              <div className="flex bg-slate-100 p-1 rounded-2xl">
-                {['Doris', 'Charlie'].map(u => (
-                  <button key={u} onClick={() => setPaidBy(u as User)} className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all ${paidBy === u ? 'bg-white shadow-sm text-slate-800' : 'text-slate-400'}`}>{u}</button>
+              <label className="text-[10px] text-slate-400 font-bold uppercase tracking-widest ml-1 flex items-center gap-1"><UserIcon size={10}/> 付款人 (Paid By)</label>
+              <div className="flex flex-wrap bg-slate-100 p-1 rounded-2xl gap-1">
+                {(data.users || []).map(u => (
+                  <button key={u} onClick={() => setPaidBy(u)} className={`flex-1 min-w-[60px] py-2 rounded-xl text-xs font-bold transition-all ${paidBy === u ? 'bg-white shadow-sm text-slate-800' : 'text-slate-400'}`}>{u}</button>
                 ))}
               </div>
             </div>
             <div className="space-y-2">
-              <label className="text-[10px] text-slate-400 font-bold uppercase tracking-widest ml-1 flex items-center gap-1"><Users size={10}/> Split</label>
+              <label className="text-[10px] text-slate-400 font-bold uppercase tracking-widest ml-1 flex items-center gap-1"><Users size={10}/> 分帳方式 (Split)</label>
               <div className="flex bg-slate-100 p-1 rounded-2xl">
                 <button onClick={() => setSplitType('SHARED')} className={`flex-1 py-2 rounded-xl text-[10px] font-bold transition-all ${splitType === 'SHARED' ? 'bg-white shadow-sm text-slate-800' : 'text-slate-400'}`}>👫 平分</button>
-                <button onClick={() => setSplitType(paidBy === 'Doris' ? 'INDIVIDUAL_DORIS' : 'INDIVIDUAL_CHARLIE')} className={`flex-1 py-2 rounded-xl text-[10px] font-bold transition-all ${splitType !== 'SHARED' ? 'bg-white shadow-sm text-slate-800' : 'text-slate-400'}`}>👤 個人</button>
+                <button onClick={() => setSplitType('INDIVIDUAL_' + paidBy)} className={`flex-1 py-2 rounded-xl text-[10px] font-bold transition-all ${splitType !== 'SHARED' ? 'bg-white shadow-sm text-slate-800' : 'text-slate-400'}`}>👤 個人</button>
               </div>
             </div>
             <div className="space-y-2">
-              <label className="text-[10px] text-slate-400 font-bold uppercase tracking-widest ml-1 flex items-center gap-1"><CreditCard size={10}/> Method</label>
+              <label className="text-[10px] text-slate-400 font-bold uppercase tracking-widest ml-1 flex items-center gap-1"><CreditCard size={10}/> 支付方式 (Method)</label>
               <div className="flex bg-slate-100 p-1 rounded-2xl">
                 {['CASH', 'CARD', 'SUICA'].map(m => (
                   <button key={m} onClick={() => setPaymentMethod(m as PaymentMethod)} className={`flex-1 py-2 rounded-xl text-[10px] font-bold transition-all ${paymentMethod === m ? 'bg-white shadow-sm text-slate-800' : 'text-slate-400'}`}>
-                    {m === 'CASH' ? '💰' : m === 'CARD' ? '💳' : '🐧'}
+                    {m === 'CASH' ? '💰 現金' : m === 'CARD' ? '💳 刷卡' : '🐧 交通卡'}
                   </button>
                 ))}
               </div>
@@ -155,7 +181,7 @@ const ExpenseTracker: React.FC<ExpenseTrackerProps> = ({ data, onAddExpense, onR
 
       <div className="space-y-3 px-2">
         <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex justify-between px-2">
-          <span>History Records</span>
+          <span>歷史記錄 (History Records)</span>
           <span>{data.expenses.length} TOTAL</span>
         </h3>
         {[...data.expenses].sort((a,b) => b.id.localeCompare(a.id)).map(exp => {
@@ -166,12 +192,15 @@ const ExpenseTracker: React.FC<ExpenseTrackerProps> = ({ data, onAddExpense, onR
           const origTotal = exp.inputCurrency === 'JPY' ? exp.amountJPY : exp.amountTWD;
           const isValid = exp.items && exp.items.length > 0 ? Math.abs(calcTotal - origTotal) < 2 : true;
 
+          const paidIndex = data.users.indexOf(exp.paidBy);
+          const avatarBg = SOLID_COLORS[paidIndex !== -1 ? paidIndex % SOLID_COLORS.length : 0];
+
           return (
             <div key={exp.id} className="bg-white rounded-3xl border border-slate-50 shadow-sm overflow-hidden transition-all">
               <div className="p-4 flex justify-between items-center">
                 <div className="flex items-center gap-3 flex-1 min-w-0">
-                  <div className={`w-9 h-9 rounded-xl flex items-center justify-center text-white text-xs font-bold shrink-0 ${exp.paidBy === 'Doris' ? 'bg-[#d3b4d3]' : 'bg-[#a1b1cb]'}`}>
-                    {exp.paidBy[0]}
+                  <div className={`w-9 h-9 rounded-xl flex items-center justify-center text-white text-xs font-bold shrink-0 ${avatarBg}`}>
+                    {exp.paidBy[0]?.toUpperCase()}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="text-xs font-bold text-slate-700 truncate flex items-center gap-2">
@@ -182,9 +211,9 @@ const ExpenseTracker: React.FC<ExpenseTrackerProps> = ({ data, onAddExpense, onR
                     </div>
                     <div className="text-[9px] text-slate-300 flex items-center gap-2 mt-0.5">
                       <span className="bg-slate-50 px-1 rounded">{exp.paymentMethod}</span>
-                      <span>{exp.splitType === 'SHARED' ? '👫' : '👤'}</span>
+                      <span>{exp.splitType === 'SHARED' ? '👫 平分' : `👤 個人 (${exp.paidBy})`}</span>
                       {exp.items && exp.items.length > 0 && (
-                        <button onClick={() => toggleExpand(exp.id)} className="text-indigo-500 font-black uppercase tracking-tighter ml-1">Audit Details {expandedItems.has(exp.id) ? '▲' : '▼'}</button>
+                        <button onClick={() => toggleExpand(exp.id)} className="text-indigo-500 font-black uppercase tracking-tighter ml-1">驗證明細 {expandedItems.has(exp.id) ? '▲' : '▼'}</button>
                       )}
                     </div>
                   </div>

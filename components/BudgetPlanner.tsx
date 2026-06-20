@@ -1,7 +1,6 @@
-
 import React, { useState } from 'react';
 import { AppState, Budget, SplitType, Currency } from '../types';
-import { Plus, Trash2, Tag, Check, X, AlertTriangle } from 'lucide-react';
+import { Plus, Trash2, Tag, Check, AlertTriangle } from 'lucide-react';
 
 interface BudgetPlannerProps {
   data: AppState;
@@ -13,7 +12,7 @@ const BudgetPlanner: React.FC<BudgetPlannerProps> = ({ data, onAddBudget, onRemo
   const [newItem, setNewItem] = useState('');
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState<Currency>('JPY');
-  const [splitType, setSplitType] = useState<SplitType>('SHARED');
+  const [splitType, setSplitType] = useState<string>('SHARED');
 
   const [itemToDelete, setItemToDelete] = useState<Budget | null>(null);
 
@@ -21,9 +20,16 @@ const BudgetPlanner: React.FC<BudgetPlannerProps> = ({ data, onAddBudget, onRemo
     if (!newItem || !amount) return;
     const numAmount = parseFloat(amount);
     
-    let rate = (data.wallet.exchangeRateDoris + data.wallet.exchangeRateCharlie) / 2;
-    if (splitType === 'INDIVIDUAL_DORIS') rate = data.wallet.exchangeRateDoris;
-    if (splitType === 'INDIVIDUAL_CHARLIE') rate = data.wallet.exchangeRateCharlie;
+    // Calculate exchange rate based on split type
+    const users = data.users || ['Doris', 'Charlie'];
+    const rates = users.map(u => data.wallet?.userWallets?.[u]?.exchangeRate ?? 0.215);
+    const avgRate = rates.length > 0 ? rates.reduce((sum, r) => sum + r, 0) / rates.length : 0.215;
+    
+    let rate = avgRate;
+    if (splitType.startsWith('INDIVIDUAL_')) {
+      const user = splitType.substring('INDIVIDUAL_'.length);
+      rate = data.wallet?.userWallets?.[user]?.exchangeRate ?? avgRate;
+    }
 
     const finalJPY = currency === 'JPY' ? numAmount : Math.round(numAmount / rate);
     const finalTWD = currency === 'TWD' ? numAmount : Math.round(numAmount * rate);
@@ -102,10 +108,11 @@ const BudgetPlanner: React.FC<BudgetPlannerProps> = ({ data, onAddBudget, onRemo
 
         <div>
           <label className="text-[10px] text-gray-400 block ml-1 mb-1">分配方式</label>
-          <select value={splitType} onChange={(e) => setSplitType(e.target.value as SplitType)} className="w-full bg-gray-50 border-none rounded-2xl p-3 text-sm outline-none">
+          <select value={splitType} onChange={(e) => setSplitType(e.target.value)} className="w-full bg-gray-50 border-none rounded-2xl p-3 text-sm outline-none">
             <option value="SHARED">共同平分</option>
-            <option value="INDIVIDUAL_DORIS">Doris 自付</option>
-            <option value="INDIVIDUAL_CHARLIE">Charlie 自付</option>
+            {(data.users || []).map(u => (
+              <option key={u} value={'INDIVIDUAL_' + u}>{u} 自付</option>
+            ))}
           </select>
         </div>
 
@@ -132,7 +139,7 @@ const BudgetPlanner: React.FC<BudgetPlannerProps> = ({ data, onAddBudget, onRemo
               <div>
                 <span className="font-bold text-gray-700 text-sm">{item.item}</span>
                 <div className="text-[10px] text-gray-400">
-                   {item.splitType === 'SHARED' ? '平分' : item.splitType.includes('DORIS') ? 'Doris' : 'Charlie'}
+                   {item.splitType === 'SHARED' ? '平分' : `個人 (${item.splitType.substring('INDIVIDUAL_'.length)})`}
                 </div>
               </div>
             </div>

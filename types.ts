@@ -1,7 +1,7 @@
 
 export type Currency = 'JPY' | 'TWD';
-export type User = 'Doris' | 'Charlie';
-export type SplitType = 'SHARED' | 'INDIVIDUAL_DORIS' | 'INDIVIDUAL_CHARLIE';
+export type User = string;
+export type SplitType = 'SHARED' | string; // e.g. 'SHARED' or 'INDIVIDUAL_Doris' etc.
 export type PaymentMethod = 'CASH' | 'CARD' | 'SUICA';
 
 export interface LocationData {
@@ -60,13 +60,14 @@ export interface WishlistLocation {
   name: string;
 }
 
+export interface UserWallet {
+  cashJPY: number;
+  suicaJPY: number;
+  exchangeRate: number;
+}
+
 export interface Wallet {
-  cashDorisJPY: number;
-  cashCharlieJPY: number;
-  suicaDorisJPY: number;
-  suicaCharlieJPY: number;
-  exchangeRateDoris: number;
-  exchangeRateCharlie: number;
+  userWallets: Record<string, UserWallet>;
   exchangeRateCard: number;
 }
 
@@ -95,6 +96,7 @@ export interface ItineraryDay {
 }
 
 export interface AppState {
+  users: string[]; // 新增：團員名單
   expenses: Expense[];
   budgets: Budget[];
   wishlistItems: WishlistItem[];

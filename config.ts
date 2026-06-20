@@ -7,10 +7,7 @@
  * 2. 部署時請在 Vercel/Netlify 環境變數設定 SHEET_URL 與 API_KEY。
  */
 export const APP_CONFIG = {
-  // 優先讀取環境變數中的網址
-  SHEET_URL: import.meta.env.VITE_SHEET_URL || "",
-  
   // 用於診斷環境變數是否成功載入 (Boolean)
-  HAS_API_KEY: !!import.meta.env.VITE_GEMINI_API_KEY,
-  HAS_SHEET_URL: !!import.meta.env.VITE_SHEET_URL,
+  HAS_API_KEY: !!(import.meta as any).env.VITE_GEMINI_API_KEY,
+  HAS_FIREBASE: !!(import.meta as any).env.VITE_FIREBASE_PROJECT_ID,
 };

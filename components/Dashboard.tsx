@@ -1,4 +1,3 @@
-
 import React, { useMemo, useState } from 'react';
 import { AppState } from '../types';
 import { APP_CONFIG } from '../config';
@@ -17,13 +16,20 @@ interface DashboardProps {
   onUpdateAccessKey?: (key: string) => void;
 }
 
+const PASTEL_COLORS = [
+  { bg: 'bg-[#d3b4d3]', text: 'text-[#d3b4d3]' },
+  { bg: 'bg-[#a1b1cb]', text: 'text-[#a1b1cb]' },
+  { bg: 'bg-[#ccdacc]', text: 'text-[#8ba78b]' },
+  { bg: 'bg-[#f4d8cd]', text: 'text-[#dca08a]' },
+  { bg: 'bg-[#ebd3be]', text: 'text-[#caa27b]' },
+];
+
 const Dashboard: React.FC<DashboardProps> = ({ data, onSync, isSyncing, lastSyncTime, onUpdateAccessKey }) => {
-  const isCloudConnected = !!data.sheetUrl && data.sheetUrl.includes('/exec');
+  const isCloudConnected = APP_CONFIG.HAS_FIREBASE;
   const [showKey, setShowKey] = useState(false);
   const [localKey, setLocalKey] = useState(data.accessKey || '');
   const [isKeyDirty, setIsKeyDirty] = useState(false);
 
-  // 當 data.accessKey 從外部改變時 (例如初始化讀取)，同步更新 localKey
   React.useEffect(() => {
     if (!isKeyDirty) {
       setLocalKey(data.accessKey || '');
@@ -48,33 +54,28 @@ const Dashboard: React.FC<DashboardProps> = ({ data, onSync, isSyncing, lastSync
     }
   };
 
-  const cashStatus = useMemo(() => {
-    // ... (unchanged logic) ...
-    const dorisCashSpent = data.expenses
-      .filter(exp => exp.paidBy === 'Doris' && exp.paymentMethod === 'CASH')
-      .reduce((sum, exp) => sum + exp.amountJPY, 0);
-    const dorisSuicaSpent = data.expenses
-      .filter(exp => exp.paidBy === 'Doris' && exp.paymentMethod === 'SUICA')
-      .reduce((sum, exp) => sum + exp.amountJPY, 0);
-    
-    const charlieCashSpent = data.expenses
-      .filter(exp => exp.paidBy === 'Charlie' && exp.paymentMethod === 'CASH')
-      .reduce((sum, exp) => sum + exp.amountJPY, 0);
-    const charlieSuicaSpent = data.expenses
-      .filter(exp => exp.paidBy === 'Charlie' && exp.paymentMethod === 'SUICA')
-      .reduce((sum, exp) => sum + exp.amountJPY, 0);
-
-    return {
-      dorisCashRem: (data.wallet.cashDorisJPY || 0) - dorisCashSpent,
-      dorisSuicaRem: (data.wallet.suicaDorisJPY || 0) - dorisSuicaSpent,
-      charlieCashRem: (data.wallet.cashCharlieJPY || 0) - charlieCashSpent,
-      charlieSuicaRem: (data.wallet.suicaCharlieJPY || 0) - charlieSuicaSpent,
-    };
+  const userCashStatus = useMemo(() => {
+    const result: Record<string, { cashRem: number; suicaRem: number }> = {};
+    (data.users || []).forEach(u => {
+      const cashSpent = data.expenses
+        .filter(exp => exp.paidBy === u && exp.paymentMethod === 'CASH')
+        .reduce((sum, exp) => sum + exp.amountJPY, 0);
+      const suicaSpent = data.expenses
+        .filter(exp => exp.paidBy === u && exp.paymentMethod === 'SUICA')
+        .reduce((sum, exp) => sum + exp.amountJPY, 0);
+      
+      const uw = data.wallet?.userWallets?.[u] || { cashJPY: 0, suicaJPY: 0 };
+      result[u] = {
+        cashRem: (uw.cashJPY || 0) - cashSpent,
+        suicaRem: (uw.suicaJPY || 0) - suicaSpent,
+      };
+    });
+    return result;
   }, [data]);
 
   return (
     <div className="space-y-6">
-      {/* ... (Security Audit Panel - Unchanged) ... */}
+      {/* Security Audit Panel */}
       <div className="bg-slate-900 rounded-[2rem] p-6 text-white overflow-hidden relative shadow-2xl">
         <ShieldCheck className="absolute right-[-10px] top-[-10px] text-white/5" size={120} />
         <div className="relative z-10">
@@ -107,7 +108,7 @@ const Dashboard: React.FC<DashboardProps> = ({ data, onSync, isSyncing, lastSync
                 </div>
                 <div>
                   <div className="text-[10px] font-bold">Itinerary Data Privacy</div>
-                  <div className="text-[9px] text-white/40">包含 1/17 星宇航空與住宿資訊</div>
+                  <div className="text-[9px] text-white/40">包含行程規畫與住宿資訊</div>
                 </div>
               </div>
               <span className="text-[8px] font-black bg-indigo-500/20 text-indigo-300 px-2 py-1 rounded-md">PRIVATE REPO RECOMMENDED</span>
@@ -124,7 +125,7 @@ const Dashboard: React.FC<DashboardProps> = ({ data, onSync, isSyncing, lastSync
         </div>
       </div>
 
-      {/* 雲端同步與安全狀態 */}
+      {/* Cloud Sync Status */}
       <div className={`p-5 rounded-[1.5rem] border flex flex-col gap-4 transition-all ${isCloudConnected ? 'bg-white border-slate-100 shadow-sm' : 'bg-amber-50 border-amber-100'}`}>
         <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
@@ -151,7 +152,7 @@ const Dashboard: React.FC<DashboardProps> = ({ data, onSync, isSyncing, lastSync
             )}
         </div>
 
-        {/* 費用安全監控面板 */}
+        {/* Cost Monitor */}
         <div className="bg-emerald-50/50 border border-emerald-100 p-4 rounded-2xl space-y-3">
           <div className="flex items-center justify-between">
             <h4 className="text-[10px] font-black text-emerald-800 uppercase tracking-widest flex items-center gap-2">
@@ -161,22 +162,22 @@ const Dashboard: React.FC<DashboardProps> = ({ data, onSync, isSyncing, lastSync
           </div>
           <p className="text-[10px] text-emerald-700/70 leading-relaxed">
             本 App 使用 <b>Gemini Flash</b> 免費層級。只要不綁定信用卡，Google 絕不會向您收費。
-            <br/><span className="italic opacity-80">限制：每日 1,500 次辨識，對兩人旅遊絕對充足。</span>
+            <br/><span className="italic opacity-80">限制：每日 1,500 次辨識，對旅行記帳絕對充足。</span>
           </p>
         </div>
 
-        {/* 旅程暗號安全性提示 */}
+        {/* Access Key Missing Alert */}
         {!data.accessKey && isCloudConnected && (
             <div className="bg-amber-100/50 p-4 rounded-2xl flex items-start gap-3 border border-amber-200 animate-pulse">
                 <ShieldAlert className="text-amber-600 shrink-0 mt-0.5" size={16} />
                 <div className="space-y-1">
                     <p className="text-[11px] font-black text-amber-900 uppercase tracking-tight">尚未設定旅程暗號</p>
-                    <p className="text-[10px] text-amber-700 leading-relaxed font-medium">目前任何人開啟網址都能看到您的資料範本。請設定暗號以啟動與 Charlie 的私密同步。</p>
+                    <p className="text-[10px] text-amber-700 leading-relaxed font-medium">目前任何人開啟網址都能看到您的資料範本。請設定暗號以啟動與其他團員的私密同步。</p>
                 </div>
             </div>
         )}
 
-        {/* 旅程暗號輸入 */}
+        {/* Access Key Input */}
         <div className="bg-slate-50 p-4 rounded-2xl space-y-3">
           <div className="flex items-center justify-between">
             <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
@@ -193,7 +194,7 @@ const Dashboard: React.FC<DashboardProps> = ({ data, onSync, isSyncing, lastSync
                 value={localKey}
                 onChange={handleKeyChange}
                 onKeyDown={handleKeyDown}
-                placeholder="與 Charlie 約定的密語 (例如: kyoto2026)"
+                placeholder="與團員約定的密語 (例如: fuji2026)"
                 className="w-full bg-white border border-slate-100 rounded-xl px-4 py-3 text-sm font-mono outline-none focus:ring-2 focus:ring-indigo-100 transition-all shadow-inner"
               />
               {!showKey && localKey && <EyeClosed className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-200" size={16} />}
@@ -214,45 +215,36 @@ const Dashboard: React.FC<DashboardProps> = ({ data, onSync, isSyncing, lastSync
         </div>
       </div>
 
-      {/* ... (Wallet Status - Unchanged) ... */}
+      {/* Wallet Status Dashboard */}
       <div className="bg-slate-800 rounded-[2.5rem] p-8 text-white shadow-xl shadow-slate-200 relative overflow-hidden">
         <WalletIcon className="absolute top-[-10px] right-[-10px] text-white/5" size={120} />
         <h3 className="text-[10px] text-white/40 uppercase font-black tracking-widest mb-8">Wallets Status (JPY)</h3>
         
-        <div className="grid grid-cols-2 gap-8 relative z-10">
-          <div className="space-y-5">
-            <div className="flex items-center gap-2 mb-2">
-              <div className="w-6 h-6 rounded-full bg-[#d3b4d3] flex items-center justify-center text-[10px] font-bold text-slate-800">D</div>
-              <span className="text-[10px] text-white/60 font-bold uppercase tracking-wider">Doris</span>
-            </div>
-            <div className="space-y-4">
-              <div>
-                <div className="text-[8px] text-white/30 uppercase font-bold mb-1 flex items-center gap-1"><Coins size={8}/> Cash</div>
-                <div className="text-xl font-mono font-black">¥{Math.round(cashStatus.dorisCashRem).toLocaleString()}</div>
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-6 relative z-10">
+          {(data.users || []).map((u, index) => {
+            const color = PASTEL_COLORS[index % PASTEL_COLORS.length];
+            const status = userCashStatus[u] || { cashRem: 0, suicaRem: 0 };
+            return (
+              <div key={u} className={`space-y-4 ${index > 0 ? 'border-l border-white/10 pl-6' : ''}`}>
+                <div className="flex items-center gap-2 mb-2">
+                  <div className={`w-6 h-6 rounded-full ${color.bg} flex items-center justify-center text-[10px] font-bold text-slate-800`}>
+                    {u[0].toUpperCase()}
+                  </div>
+                  <span className="text-[10px] text-white/60 font-bold uppercase tracking-wider">{u}</span>
+                </div>
+                <div className="space-y-3">
+                  <div>
+                    <div className="text-[8px] text-white/30 uppercase font-bold mb-1 flex items-center gap-1"><Coins size={8}/> Cash</div>
+                    <div className="text-xl font-mono font-black">¥{Math.round(status.cashRem).toLocaleString()}</div>
+                  </div>
+                  <div>
+                    <div className="text-[8px] text-white/30 uppercase font-bold mb-1 flex items-center gap-1"><CreditCard size={8}/> Suica</div>
+                    <div className="text-xl font-mono font-black text-emerald-400">¥{Math.round(status.suicaRem).toLocaleString()}</div>
+                  </div>
+                </div>
               </div>
-              <div>
-                <div className="text-[8px] text-white/30 uppercase font-bold mb-1 flex items-center gap-1"><CreditCard size={8}/> Suica</div>
-                <div className="text-xl font-mono font-black text-emerald-400">¥{Math.round(cashStatus.dorisSuicaRem).toLocaleString()}</div>
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-5 border-l border-white/10 pl-8">
-            <div className="flex items-center gap-2 mb-2">
-              <div className="w-6 h-6 rounded-full bg-[#a1b1cb] flex items-center justify-center text-[10px] font-bold text-slate-800">C</div>
-              <span className="text-[10px] text-white/60 font-bold uppercase tracking-wider">Charlie</span>
-            </div>
-            <div className="space-y-4">
-              <div>
-                <div className="text-[8px] text-white/30 uppercase font-bold mb-1 flex items-center gap-1"><Coins size={8}/> Cash</div>
-                <div className="text-xl font-mono font-black">¥{Math.round(cashStatus.charlieCashRem).toLocaleString()}</div>
-              </div>
-              <div>
-                <div className="text-[8px] text-white/30 uppercase font-bold mb-1 flex items-center gap-1"><CreditCard size={8}/> Suica</div>
-                <div className="text-xl font-mono font-black text-emerald-400">¥{Math.round(cashStatus.charlieSuicaRem).toLocaleString()}</div>
-              </div>
-            </div>
-          </div>
+            );
+          })}
         </div>
       </div>
     </div>

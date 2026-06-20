@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { AppState, Expense, Wallet, WishlistItem, WishlistLocation } from './types';
+import { AppState, Expense, Wallet, WishlistItem, WishlistLocation, ItineraryDay } from './types';
 import Dashboard from './components/Dashboard';
 import ExpenseTracker from './components/ExpenseTracker';
 import WalletSettings from './components/WalletSettings';
@@ -10,25 +10,76 @@ import Wishlist from './components/Wishlist';
 import ItineraryView from './components/ItineraryView'; 
 import TripBooklet from './components/TripBooklet';
 import { APP_CONFIG } from './config';
-import { sheetsService } from './services/sheetsService';
+import { firebaseService } from './services/firebaseService';
+import { FIXED_ITINERARY } from './itineraryData';
 import { Heart, Wallet as WalletIcon, Sparkles, Users, Settings, Map as MapIcon, BookOpen, Cloud, CloudOff, CheckCircle2, Loader2, ArrowLeft } from 'lucide-react';
 
 const INITIAL_STATE: AppState = {
+  users: ['Doris', 'Charlie'],
   expenses: [],
   budgets: [],
   wishlistItems: [],
   wishlistLocations: [{ id: 'default', name: '一般/未分類' }],
   wallet: {
-    cashDorisJPY: 50000,
-    cashCharlieJPY: 50000,
-    suicaDorisJPY: 5000,
-    suicaCharlieJPY: 5000,
-    exchangeRateDoris: 0.2150,
-    exchangeRateCharlie: 0.2180,
+    userWallets: {
+      'Doris': { cashJPY: 50000, suicaJPY: 5000, exchangeRate: 0.2150 },
+      'Charlie': { cashJPY: 50000, suicaJPY: 5000, exchangeRate: 0.2180 }
+    },
     exchangeRateCard: 0.2210,
   },
-  sheetUrl: APP_CONFIG.SHEET_URL,
+  itineraryDays: FIXED_ITINERARY,
   accessKey: '',
+};
+
+const migrateState = (state: any): AppState => {
+  const users = state.users || ['Doris', 'Charlie'];
+  const itineraryDays = state.itineraryDays && state.itineraryDays.length > 0 ? state.itineraryDays : FIXED_ITINERARY;
+  
+  let wallet = state.wallet || {};
+  if (!wallet.userWallets) {
+    const userWallets: Record<string, any> = {};
+    
+    const dorisCash = wallet.cashDorisJPY !== undefined ? wallet.cashDorisJPY : 50000;
+    const dorisSuica = wallet.suicaDorisJPY !== undefined ? wallet.suicaDorisJPY : 5000;
+    const dorisRate = wallet.exchangeRateDoris !== undefined ? wallet.exchangeRateDoris : 0.2150;
+
+    const charlieCash = wallet.cashCharlieJPY !== undefined ? wallet.cashCharlieJPY : 50000;
+    const charlieSuica = wallet.suicaCharlieJPY !== undefined ? wallet.suicaCharlieJPY : 5000;
+    const charlieRate = wallet.exchangeRateCharlie !== undefined ? wallet.exchangeRateCharlie : 0.2180;
+
+    userWallets['Doris'] = { cashJPY: dorisCash, suicaJPY: dorisSuica, exchangeRate: dorisRate };
+    userWallets['Charlie'] = { cashJPY: charlieCash, suicaJPY: charlieSuica, exchangeRate: charlieRate };
+    
+    users.forEach((u: string) => {
+      if (!userWallets[u]) {
+        userWallets[u] = { cashJPY: 50000, suicaJPY: 5000, exchangeRate: 0.2150 };
+      }
+    });
+
+    wallet = {
+      userWallets,
+      exchangeRateCard: wallet.exchangeRateCard !== undefined ? wallet.exchangeRateCard : 0.2210
+    };
+  } else {
+    const userWallets = { ...wallet.userWallets };
+    users.forEach((u: string) => {
+      if (!userWallets[u]) {
+        userWallets[u] = { cashJPY: 50000, suicaJPY: 5000, exchangeRate: 0.2150 };
+      }
+    });
+    wallet = {
+      ...wallet,
+      userWallets
+    };
+  }
+
+  return {
+    ...INITIAL_STATE,
+    ...state,
+    users,
+    wallet,
+    itineraryDays,
+  };
 };
 
 type Tab = 'dashboard' | 'expense' | 'settlement' | 'scanner' | 'wishlist' | 'itinerary' | 'booklet';
@@ -48,11 +99,7 @@ const App: React.FC = () => {
       if (!saved) return INITIAL_STATE;
       const parsed = JSON.parse(saved);
       prevAccessKeyRef.current = parsed.accessKey || '';
-      return { 
-        ...INITIAL_STATE, 
-        ...parsed, 
-        sheetUrl: APP_CONFIG.SHEET_URL,
-      };
+      return migrateState(parsed);
     } catch (e) {
       return INITIAL_STATE;
     }
@@ -63,15 +110,57 @@ const App: React.FC = () => {
     localStorage.setItem('kyotoFlow_v21', JSON.stringify(data));
   }, [data]);
 
-  const performSync = useCallback(async (currentData: AppState) => {
-    if (!APP_CONFIG.SHEET_URL || !currentData.accessKey) {
-      setSyncStatus(currentData.accessKey ? 'error' : 'local-only');
+  const isRemoteUpdateRef = useRef(false);
+
+  // Firestore Real-time Subscription
+  useEffect(() => {
+    let unsubscribe: (() => void) | null = null;
+
+    if (data.accessKey && firebaseService.isConfigured()) {
+      setSyncStatus('syncing');
+      unsubscribe = firebaseService.subscribeTripData(
+        data.accessKey,
+        (cloudData) => {
+          if (cloudData && typeof cloudData === 'object' && Object.keys(cloudData).length > 0) {
+            isRemoteUpdateRef.current = true;
+            setData(prev => migrateState({
+              ...prev,
+              ...cloudData,
+              accessKey: data.accessKey
+            }));
+            setLastSyncTime(new Date().toLocaleTimeString());
+            setSyncStatus('saved');
+            setTimeout(() => setSyncStatus(s => s === 'saved' ? 'idle' : s), 3000);
+          } else if (cloudData && typeof cloudData === 'object' && Object.keys(cloudData).length === 0) {
+            setSyncStatus('local-only');
+          }
+        },
+        (err) => {
+          console.error("Firebase subscription error:", err);
+          setSyncStatus('error');
+        }
+      );
+    } else {
+      setSyncStatus('local-only');
+    }
+
+    return () => {
+      if (unsubscribe) unsubscribe();
+    };
+  }, [data.accessKey]);
+
+  // Debounced Save to Firestore on local updates
+  useEffect(() => {
+    if (!data.accessKey || !firebaseService.isConfigured()) return;
+
+    if (isRemoteUpdateRef.current) {
+      isRemoteUpdateRef.current = false;
       return;
     }
 
     setSyncStatus('syncing');
-    try {
-      const success = await sheetsService.saveToSheets(APP_CONFIG.SHEET_URL, currentData);
+    const timer = setTimeout(async () => {
+      const success = await firebaseService.saveTripData(data.accessKey!, data);
       if (success) {
         setSyncStatus('saved');
         setLastSyncTime(new Date().toLocaleTimeString());
@@ -79,77 +168,55 @@ const App: React.FC = () => {
       } else {
         setSyncStatus('error');
       }
-    } catch (err) {
-      console.error("Sync error:", err);
-      setSyncStatus('error');
-    }
-  }, []);
+    }, 2000); // 2 second debounce
 
-  const performFetch = useCallback(async (accessKeyToFetch: string) => {
-    if (!APP_CONFIG.SHEET_URL || !accessKeyToFetch) {
-      setSyncStatus('local-only');
+    return () => clearTimeout(timer);
+  }, [data]);
+
+  const performSync = useCallback(async () => {
+    if (!data.accessKey || !firebaseService.isConfigured()) {
+      setSyncStatus(data.accessKey ? 'error' : 'local-only');
       return;
     }
-
     setSyncStatus('syncing');
-    try {
-      const cloudData = await sheetsService.fetchFromSheets(APP_CONFIG.SHEET_URL, accessKeyToFetch);
-      
-      if (cloudData && typeof cloudData === 'object' && Object.keys(cloudData).length > 0) {
-        setData(prev => ({
-          ...prev,
-          ...cloudData,
-          accessKey: accessKeyToFetch, 
-          sheetUrl: APP_CONFIG.SHEET_URL,
-        }));
-        setLastSyncTime(new Date().toLocaleTimeString());
-        setSyncStatus('saved');
-        setTimeout(() => setSyncStatus(s => s === 'saved' ? 'idle' : s), 3000);
-      } 
-      else if (cloudData && typeof cloudData === 'object' && Object.keys(cloudData).length === 0) {
-        setData({
-          ...INITIAL_STATE,
-          accessKey: accessKeyToFetch,
-          sheetUrl: APP_CONFIG.SHEET_URL,
-        });
-        setSyncStatus('saved');
-        setTimeout(() => setSyncStatus(s => s === 'saved' ? 'idle' : s), 3000);
-      }
-      else {
-        setSyncStatus('idle');
-      }
-    } catch (err) {
-      console.error("Fetch error:", err);
+    const success = await firebaseService.saveTripData(data.accessKey, data);
+    if (success) {
+      setSyncStatus('saved');
+      setLastSyncTime(new Date().toLocaleTimeString());
+      setTimeout(() => setSyncStatus(s => s === 'saved' ? 'idle' : s), 3000);
+    } else {
       setSyncStatus('error');
     }
-  }, []);
-
-  useEffect(() => {
-    if (isInitialLoad.current) {
-      isInitialLoad.current = false;
-      if (data.accessKey) performFetch(data.accessKey);
-      return;
-    }
-
-    if (data.accessKey !== prevAccessKeyRef.current) {
-      prevAccessKeyRef.current = data.accessKey;
-      if (data.accessKey) performFetch(data.accessKey);
-      else setSyncStatus('local-only');
-      return;
-    }
-
-    if (data.accessKey) {
-      const timer = setTimeout(() => performSync(data), 5000);
-      return () => clearTimeout(timer);
-    } else {
-      setSyncStatus('local-only');
-    }
-  }, [data.accessKey, data, performFetch, performSync]);
+  }, [data]);
 
   const addExpense = (expense: Expense) => setData(p => ({ ...p, expenses: [...p.expenses, expense] }));
   const removeExpense = (id: string) => setData(p => ({ ...p, expenses: p.expenses.filter(e => e.id !== id) }));
   const updateWallet = (wallet: Wallet) => setData(p => ({ ...p, wallet }));
+  const updateUsers = (newUsers: string[]) => {
+    setData(p => {
+      const userWallets = { ...p.wallet.userWallets };
+      newUsers.forEach(u => {
+        if (!userWallets[u]) {
+          userWallets[u] = { cashJPY: 50000, suicaJPY: 5000, exchangeRate: 0.215 };
+        }
+      });
+      Object.keys(userWallets).forEach(u => {
+        if (!newUsers.includes(u)) {
+          delete userWallets[u];
+        }
+      });
+      return {
+        ...p,
+        users: newUsers,
+        wallet: {
+          ...p.wallet,
+          userWallets
+        }
+      };
+    });
+  };
   const updateWishlist = (items: WishlistItem[], locations: WishlistLocation[]) => setData(p => ({ ...p, wishlistItems: items, wishlistLocations: locations }));
+  const updateItinerary = (itineraryDays: ItineraryDay[]) => setData(p => ({ ...p, itineraryDays }));
   const updateAccessKey = (accessKey: string) => setData(p => ({ ...p, accessKey }));
 
   return (
@@ -167,8 +234,8 @@ const App: React.FC = () => {
               </button>
             )}
             <h1 className="text-xl font-bold text-gray-700 flex items-center gap-2">
-              {activeTab === 'expense' && <span className="bg-white/40 p-1.5 rounded-lg text-lg">⛩️</span>}
-              星星相印京阪自由行
+              {activeTab === 'expense' && <span className="bg-white/40 p-1.5 rounded-lg text-lg">🗻</span>}
+              2026 富士山記帳
             </h1>
           </div>
           <button className="md:hidden text-2xl" onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}>
@@ -226,7 +293,7 @@ const App: React.FC = () => {
 
       <main className="flex-1 md:ml-64 p-4 md:p-8 print:p-0 print:ml-0 overflow-visible">
         <div className="max-w-3xl mx-auto">
-          {activeTab === 'itinerary' && <ItineraryView data={data} />}
+          {activeTab === 'itinerary' && <ItineraryView data={data} onUpdateItinerary={updateItinerary} />}
           {activeTab === 'expense' && <ExpenseTracker data={data} onAddExpense={addExpense} onRemoveExpense={removeExpense} />}
           {activeTab === 'scanner' && <ReceiptScanner data={data} onAddExpense={addExpense} onCancel={() => setActiveTab('expense')} />}
           {activeTab === 'wishlist' && <Wishlist data={data} onUpdate={updateWishlist} />}
@@ -236,12 +303,17 @@ const App: React.FC = () => {
             <div className="animate-fade-in space-y-6">
               <Dashboard 
                 data={data} 
-                onSync={() => performSync(data)} 
+                onSync={performSync} 
                 isSyncing={syncStatus === 'syncing'} 
                 lastSyncTime={lastSyncTime} 
                 onUpdateAccessKey={updateAccessKey}
               />
-              <WalletSettings wallet={data.wallet} onUpdate={updateWallet} />
+              <WalletSettings 
+                users={data.users} 
+                wallet={data.wallet} 
+                onUpdateUsers={updateUsers} 
+                onUpdateWallet={updateWallet} 
+              />
             </div>
           )}
         </div>
